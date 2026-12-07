@@ -3,22 +3,38 @@ export type VehicleType =
   | 'minibus'
   | 'auto'
   | 'magic_van'
-  | 'toto'
   | 'ferry';
 
 export type AuthorizationStatus = 'unverified' | 'verified' | 'revoked';
+
+export interface DriverTrip {
+  id: string;
+  departureTime: string;
+  arrivalTime: string;
+  routeLabel: string;
+  startStop: string;
+  intermediateStops: string[];
+  dropoffStop: string;
+}
 
 export interface DriverSession {
   authToken: string;
   driverId: string;
   deviceUuid: string;
+  phoneNumber: string;
   dlNumber: string;
   dob: string;
   vehicleNumber: string;
   vehicleType: VehicleType;
+  passengerCapacity: number;
+  /** Primary/fallback active trip summary */
   routeLabel: string;
   startStop: string;
+  intermediateStops: string[];
   dropoffStop: string;
+  /** All scheduled trips; each trip's identity is its timing + start/end stops */
+  trips: DriverTrip[];
+  activeTripId: string;
   authorizationStatus: AuthorizationStatus;
   authorizedVehicleClass: string;
   verifiedAt: string;
@@ -43,9 +59,4 @@ export interface DriverTelemetrySnapshot {
   /** True automatically via speed/geofence heuristic (>= 10 km/h), never manually toggled */
   isMotionActive: boolean;
   speedKmh: number;
-  heading: number;
-  lastEmittedAt: number | null;
-  lastEmitStatus: 'online' | 'queued' | 'idle';
-  queuedCount: number;
-  isOnline: boolean;
 }

@@ -4,7 +4,6 @@ import * as TaskManager from 'expo-task-manager';
 
 import { DRIVER_CONFIG } from '@/constants/config';
 import { getStoredDriverSession } from '@/services/driverAuthService';
-import { getQueuedTelemetryCount } from '@/services/offlineQueue';
 import { emitOrQueueDriverTelemetry } from '@/services/socketClient';
 import type { DriverTelemetrySnapshot, TelemetryPayload } from '@/types/driver';
 
@@ -14,7 +13,7 @@ interface LocationTaskData {
   locations: Location.LocationObject[];
 }
 
-type TelemetryListener = (snapshot: Partial<DriverTelemetrySnapshot>) => void;
+type TelemetryListener = (patch: Partial<DriverTelemetrySnapshot>) => void;
 const telemetryListeners = new Set<TelemetryListener>();
 
 export function subscribeDriverTelemetry(listener: TelemetryListener): () => void {
@@ -24,10 +23,10 @@ export function subscribeDriverTelemetry(listener: TelemetryListener): () => voi
   };
 }
 
-function notifyTelemetryListeners(snapshot: Partial<DriverTelemetrySnapshot>): void {
+function notifyTelemetryListeners(patch: Partial<DriverTelemetrySnapshot>): void {
   telemetryListeners.forEach((listener) => {
     try {
-      listener(snapshot);
+      listener(patch);
     } catch {
       // Ignore individual subscriber failures
     }
@@ -37,7 +36,6 @@ function notifyTelemetryListeners(snapshot: Partial<DriverTelemetrySnapshot>): v
 async function processDriverLocations(locations: Location.LocationObject[]): Promise<void> {
   if (!locations || locations.length === 0) return;
 
-  // Enforce authorization before emitting any driver GPS telemetry
   const session = await getStoredDriverSession();
   if (!session || session.authorizationStatus !== 'verified') {
     await stopPassiveDriverTracking();
@@ -68,16 +66,11 @@ async function processDriverLocations(locations: Location.LocationObject[]): Pro
       timestamp: loc.timestamp || Date.now(),
     };
 
-    const status = await emitOrQueueDriverTelemetry(payload);
-    const queuedCount = await getQueuedTelemetryCount();
+    await emitOrQueueDriverTelemetry(payload);
 
     notifyTelemetryListeners({
       speedKmh,
-      heading,
       isMotionActive: speedKmh >= DRIVER_CONFIG.AUTO_ACTIVE_SPEED_KMH,
-      lastEmittedAt: payload.timestamp,
-      lastEmitStatus: status,
-      queuedCount,
     });
   }
 }
@@ -92,10 +85,18 @@ if (!TaskManager.isTaskDefined(DRIVER_PASSIVE_TELEMETRY_TASK)) {
   );
 }
 
-/**
- * Starts zero-touch background driver tracking every 3 seconds.
- * Refuses to start if the driver is not authorized.
- */
+export async function getLocationPermissionSummary(): Promise<{
+  foreground: boolean;
+  background: boolean;
+}> {
+  const fg = await Location.getForegroundPermissionsAsync();
+  const bg = await Location.getBackgroundPermissionsAsync();
+  return {
+    foreground: fg.status === Location.PermissionStatus.GRANTED,
+    background: bg.status === Location.PermissionStatus.GRANTED,
+  };
+}
+
 export async function startPassiveDriverTracking(): Promise<boolean> {
   const session = await getStoredDriverSession();
   if (!session || session.authorizationStatus !== 'verified') {

@@ -26,7 +26,8 @@ export default function DriverRootLayout(): React.JSX.Element {
           <StatusBar style="light" />
           <Stack screenOptions={{ headerShown: false, animation: 'fade' }}>
             <Stack.Screen name="index" />
-            <Stack.Screen name="dashboard" />
+            <Stack.Screen name="register" />
+            <Stack.Screen name="(tabs)" />
           </Stack>
         </DriverProvider>
       </QueryClientProvider>

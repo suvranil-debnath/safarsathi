@@ -9,21 +9,24 @@ import React, {
 } from 'react';
 
 import {
-  authorizeDriver,
   clearDriverSession,
+  deleteDriverTrip,
   getStoredDriverSession,
-  type DriverAuthorizationInput,
+  loginDriverWithPhone,
+  registerDriver,
+  saveDriverTrip,
+  updateVehicleSettings,
+  type DriverLoginInput,
+  type DriverRegistrationInput,
+  type TripFormInput,
+  type VehicleSettingsInput,
 } from '@/services/driverAuthService';
 import {
   startPassiveDriverTracking,
   stopPassiveDriverTracking,
   subscribeDriverTelemetry,
 } from '@/services/locationTasks';
-import {
-  getQueuedTelemetryCount,
-  subscribeNetworkReconnectFlush,
-  subscribeQueueCount,
-} from '@/services/offlineQueue';
+import { subscribeNetworkReconnectFlush } from '@/services/offlineQueue';
 import {
   disconnectDriverSocket,
   ensureAuthorizedDriverSocket,
@@ -36,20 +39,18 @@ interface DriverContextValue {
   session: DriverSession | null;
   isAuthorized: boolean;
   telemetry: DriverTelemetrySnapshot;
-  authorize: (input: DriverAuthorizationInput) => Promise<DriverSession>;
+  loginWithPhone: (input: DriverLoginInput) => Promise<DriverSession>;
+  register: (input: DriverRegistrationInput) => Promise<DriverSession>;
+  saveTrip: (input: TripFormInput, tripId?: string) => Promise<DriverSession>;
+  removeTrip: (tripId: string) => Promise<DriverSession>;
+  saveVehicle: (input: VehicleSettingsInput) => Promise<DriverSession>;
   signOut: () => Promise<void>;
-  triggerManualFlush: () => Promise<void>;
 }
 
 const INITIAL_TELEMETRY: DriverTelemetrySnapshot = {
   isTaskRunning: false,
   isMotionActive: false,
   speedKmh: 0,
-  heading: 0,
-  lastEmittedAt: null,
-  lastEmitStatus: 'idle',
-  queuedCount: 0,
-  isOnline: true,
 };
 
 const DriverContext = createContext<DriverContextValue | null>(null);
@@ -69,11 +70,7 @@ export function DriverProvider({ children }: PropsWithChildren): React.JSX.Eleme
     disconnectDriverSocket();
     await clearDriverSession();
     setSession(null);
-    setTelemetry((prev) => ({
-      ...INITIAL_TELEMETRY,
-      isOnline: prev.isOnline,
-      queuedCount: prev.queuedCount,
-    }));
+    setTelemetry(INITIAL_TELEMETRY);
   }, []);
 
   useEffect(() => {
@@ -81,14 +78,9 @@ export function DriverProvider({ children }: PropsWithChildren): React.JSX.Eleme
 
     async function bootstrap(): Promise<void> {
       try {
-        const [storedSession, queuedCount] = await Promise.all([
-          getStoredDriverSession(),
-          getQueuedTelemetryCount(),
-        ]);
-
+        const storedSession = await getStoredDriverSession();
         if (!mounted) return;
         setSession(storedSession);
-        setTelemetry((prev) => ({ ...prev, queuedCount }));
       } finally {
         if (mounted) {
           setIsBootstrapped(true);
@@ -102,28 +94,19 @@ export function DriverProvider({ children }: PropsWithChildren): React.JSX.Eleme
       setTelemetry((prev) => ({ ...prev, ...patch }));
     });
 
-    const unsubQueue = subscribeQueueCount((queuedCount) => {
-      setTelemetry((prev) => ({ ...prev, queuedCount }));
-    });
-
     const unsubNet = subscribeNetworkReconnectFlush((isOnline) => {
-      setTelemetry((prev) => ({ ...prev, isOnline }));
       if (isOnline) {
-        void flushCachedTelemetryViaSocket().then(({ remaining }) => {
-          setTelemetry((prev) => ({ ...prev, queuedCount: remaining }));
-        });
+        void flushCachedTelemetryViaSocket();
       }
     });
 
     return () => {
       mounted = false;
       unsubTelemetry();
-      unsubQueue();
       unsubNet();
     };
   }, []);
 
-  // Engage socket + 3s passive background telemetry ONLY when driver is authorized
   useEffect(() => {
     if (!session || session.authorizationStatus !== 'verified') {
       return;
@@ -138,23 +121,63 @@ export function DriverProvider({ children }: PropsWithChildren): React.JSX.Eleme
     });
   }, [session, handleRevokedOrSignOut]);
 
-  const authorize = useCallback(
-    async (input: DriverAuthorizationInput): Promise<DriverSession> => {
-      const verifiedSession = await authorizeDriver(input);
+  const loginWithPhone = useCallback(
+    async (input: DriverLoginInput): Promise<DriverSession> => {
+      const verifiedSession = await loginDriverWithPhone(input);
       setSession(verifiedSession);
       return verifiedSession;
     },
     []
   );
 
+  const register = useCallback(
+    async (input: DriverRegistrationInput): Promise<DriverSession> => {
+      const verifiedSession = await registerDriver(input);
+      setSession(verifiedSession);
+      return verifiedSession;
+    },
+    []
+  );
+
+  const saveTrip = useCallback(
+    async (input: TripFormInput, tripId?: string): Promise<DriverSession> => {
+      if (!session) {
+        throw new Error('Driver must be authorized before updating trips.');
+      }
+      const updated = await saveDriverTrip(session, input, tripId);
+      setSession(updated);
+      return updated;
+    },
+    [session]
+  );
+
+  const removeTrip = useCallback(
+    async (tripId: string): Promise<DriverSession> => {
+      if (!session) {
+        throw new Error('Driver must be authorized.');
+      }
+      const updated = await deleteDriverTrip(session, tripId);
+      setSession(updated);
+      return updated;
+    },
+    [session]
+  );
+
+  const saveVehicle = useCallback(
+    async (input: VehicleSettingsInput): Promise<DriverSession> => {
+      if (!session) {
+        throw new Error('Driver must be authorized.');
+      }
+      const updated = await updateVehicleSettings(session, input);
+      setSession(updated);
+      return updated;
+    },
+    [session]
+  );
+
   const signOut = useCallback(async (): Promise<void> => {
     await handleRevokedOrSignOut();
   }, [handleRevokedOrSignOut]);
-
-  const triggerManualFlush = useCallback(async (): Promise<void> => {
-    const { remaining } = await flushCachedTelemetryViaSocket();
-    setTelemetry((prev) => ({ ...prev, queuedCount: remaining }));
-  }, []);
 
   const value = useMemo<DriverContextValue>(
     () => ({
@@ -162,18 +185,24 @@ export function DriverProvider({ children }: PropsWithChildren): React.JSX.Eleme
       session,
       isAuthorized,
       telemetry,
-      authorize,
+      loginWithPhone,
+      register,
+      saveTrip,
+      removeTrip,
+      saveVehicle,
       signOut,
-      triggerManualFlush,
     }),
     [
       isBootstrapped,
       session,
       isAuthorized,
       telemetry,
-      authorize,
+      loginWithPhone,
+      register,
+      saveTrip,
+      removeTrip,
+      saveVehicle,
       signOut,
-      triggerManualFlush,
     ]
   );
 
