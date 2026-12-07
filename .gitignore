@@ -31,11 +31,15 @@ yarn-error.*
 *.pem
 
 # local env files
+.env
 .env*.local
 
 # typescript
 *.tsbuildinfo
 
-# generated native folders
+# generated native & export folders
 /ios
 /android
+**/ios
+**/android
+.tmp-export/

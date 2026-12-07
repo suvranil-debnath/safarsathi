@@ -1,0 +1,56 @@
+{
+  "expo": {
+    "name": "SafarSathi",
+    "slug": "safarsathi-passenger",
+    "scheme": "safarsathi",
+    "version": "1.0.0",
+    "orientation": "portrait",
+    "icon": "./assets/icon.png",
+    "userInterfaceStyle": "light",
+    "ios": {
+      "supportsTablet": true,
+      "bundleIdentifier": "com.safarsathi.passenger",
+      "infoPlist": {
+        "UIBackgroundModes": ["location"],
+        "NSLocationWhenInUseUsageDescription": "SafarSathi uses your location to verify transit stop proximity and crowdsource fallback tracking when you tap 'I am on this vehicle'.",
+        "NSLocationAlwaysAndWhenInUseUsageDescription": "SafarSathi uses background location only while you opt in to 'I am on this vehicle' fallback tracking."
+      }
+    },
+    "android": {
+      "package": "com.safarsathi.passenger",
+      "adaptiveIcon": {
+        "backgroundColor": "#0F172A",
+        "foregroundImage": "./assets/android-icon-foreground.png",
+        "backgroundImage": "./assets/android-icon-background.png",
+        "monochromeImage": "./assets/android-icon-monochrome.png"
+      },
+      "predictiveBackGestureEnabled": false,
+      "permissions": [
+        "ACCESS_COARSE_LOCATION",
+        "ACCESS_FINE_LOCATION",
+        "ACCESS_BACKGROUND_LOCATION",
+        "FOREGROUND_SERVICE",
+        "FOREGROUND_SERVICE_LOCATION",
+        "POST_NOTIFICATIONS"
+      ]
+    },
+    "web": {
+      "bundler": "metro",
+      "favicon": "./assets/favicon.png"
+    },
+    "plugins": [
+      "expo-router",
+      "expo-secure-store",
+      [
+        "expo-location",
+        {
+          "locationAlwaysAndWhenInUsePermission": "SafarSathi uses background location only while you opt in to 'I am on this vehicle' fallback tracking.",
+          "locationWhenInUsePermission": "SafarSathi uses your location to show nearby transit routes and verify fallback telemetry.",
+          "isIosBackgroundLocationEnabled": true,
+          "isAndroidBackgroundLocationEnabled": true,
+          "isAndroidForegroundServiceEnabled": true
+        }
+      ]
+    ]
+  }
+}

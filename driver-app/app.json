@@ -1,0 +1,59 @@
+{
+  "expo": {
+    "name": "SafarSathi Driver",
+    "slug": "safarsathi-driver",
+    "scheme": "safarsathi-driver",
+    "version": "1.0.0",
+    "orientation": "portrait",
+    "icon": "./assets/icon.png",
+    "userInterfaceStyle": "dark",
+    "ios": {
+      "supportsTablet": false,
+      "bundleIdentifier": "com.safarsathi.driver",
+      "infoPlist": {
+        "UIBackgroundModes": ["location"],
+        "NSLocationWhenInUseUsageDescription": "SafarSathi Driver requires location access for automatic zero-touch route telemetry.",
+        "NSLocationAlwaysAndWhenInUseUsageDescription": "SafarSathi Driver requires background location access to emit route GPS pings every 3 seconds while driving.",
+        "NSLocationAlwaysUsageDescription": "SafarSathi Driver requires background location access to emit route GPS pings every 3 seconds."
+      }
+    },
+    "android": {
+      "package": "com.safarsathi.driver",
+      "adaptiveIcon": {
+        "backgroundColor": "#000000",
+        "foregroundImage": "./assets/android-icon-foreground.png",
+        "backgroundImage": "./assets/android-icon-background.png",
+        "monochromeImage": "./assets/android-icon-monochrome.png"
+      },
+      "predictiveBackGestureEnabled": false,
+      "permissions": [
+        "ACCESS_COARSE_LOCATION",
+        "ACCESS_FINE_LOCATION",
+        "ACCESS_BACKGROUND_LOCATION",
+        "FOREGROUND_SERVICE",
+        "FOREGROUND_SERVICE_LOCATION",
+        "POST_NOTIFICATIONS",
+        "RECEIVE_BOOT_COMPLETED"
+      ]
+    },
+    "web": {
+      "bundler": "metro",
+      "favicon": "./assets/favicon.png"
+    },
+    "plugins": [
+      "expo-router",
+      "expo-secure-store",
+      [
+        "expo-location",
+        {
+          "locationAlwaysAndWhenInUsePermission": "SafarSathi Driver requires background location access for automatic zero-touch route telemetry.",
+          "locationAlwaysPermission": "SafarSathi Driver requires background location access to emit GPS coordinates every 3 seconds.",
+          "locationWhenInUsePermission": "SafarSathi Driver uses your location to detect route initiation automatically.",
+          "isIosBackgroundLocationEnabled": true,
+          "isAndroidBackgroundLocationEnabled": true,
+          "isAndroidForegroundServiceEnabled": true
+        }
+      ]
+    ]
+  }
+}
