@@ -1,12 +1,35 @@
 {
   "name": "safarsathi",
   "version": "1.0.0",
-  "description": "transport time chancher",
+  "description": "SafarSathi real-time transit geolocation backend",
   "license": "ISC",
   "author": "Suvranil Debnath",
   "type": "module",
-  "main": "index.js",
+  "main": "dist/src/server.js",
   "scripts": {
-    "test": "echo \"Error: no test specified\" && exit 1"
+    "dev": "node --watch src/server.ts",
+    "build": "tsc",
+    "start": "node src/server.ts",
+    "typecheck": "tsc --noEmit",
+    "test": "node --test tests/*.test.ts",
+    "prisma:generate": "prisma generate",
+    "prisma:push": "prisma db push"
+  },
+  "dependencies": {
+    "@fastify/cors": "^11.4.3",
+    "@prisma/client": "^6.19.3",
+    "@upstash/ratelimit": "^2.2.4",
+    "@upstash/redis": "^1.41.1",
+    "dotenv": "^18.0.10",
+    "fastify": "^5.12.8",
+    "pg": "^8.23.1",
+    "socket.io": "^4.8.4",
+    "zod": "^4.6.7"
+  },
+  "devDependencies": {
+    "@types/node": "^26.6.11",
+    "@types/pg": "^8.23.1",
+    "prisma": "^6.19.3",
+    "typescript": "^7.0.2"
   }
 }

@@ -13,7 +13,10 @@ import {
   startPassengerFallbackEmitter,
   stopPassengerFallbackEmitter,
 } from '@/services/locationTasks';
-import { getOrCreatePassengerUuid } from '@/services/passengerAuthService';
+import {
+  getOrCreatePassengerUuid,
+  syncPassengerBootstrap,
+} from '@/services/passengerAuthService';
 import { ensurePassengerSocket } from '@/services/socketClient';
 
 interface PassengerContextValue {
@@ -45,6 +48,7 @@ export function PassengerProvider({ children }: PropsWithChildren): React.JSX.El
         setDeviceUuid(uuid);
         setFallbackVehicleId(activeFallback);
         ensurePassengerSocket(uuid);
+        void syncPassengerBootstrap(uuid);
       } finally {
         if (mounted) {
           setIsBootstrapped(true);

@@ -522,16 +522,16 @@ async function hashPassword(password: string): Promise<string> {
   return Crypto.digestStringAsync(Crypto.CryptoDigestAlgorithm.SHA256, password);
 }
 
-async function syncSessionPatchToServer(
+async function syncSessionPatchToServer<T = Record<string, unknown>>(
   session: DriverSession,
   endpoint: '/api/driver/trips' | '/api/driver/vehicle',
   body: Record<string, unknown>
-): Promise<void> {
-  if (session.isDemoSession) return;
+): Promise<T | null> {
+  if (session.isDemoSession) return null;
   try {
     const controller = new AbortController();
     const timeoutId = setTimeout(() => controller.abort(), 3000);
-    await fetch(`${DRIVER_CONFIG.API_BASE_URL}${endpoint}`, {
+    const response = await fetch(`${DRIVER_CONFIG.API_BASE_URL}${endpoint}`, {
       method: 'PUT',
       signal: controller.signal,
       headers: {
@@ -542,9 +542,13 @@ async function syncSessionPatchToServer(
       body: JSON.stringify(body),
     });
     clearTimeout(timeoutId);
+    if (response.ok) {
+      return (await response.json()) as T;
+    }
   } catch {
     // Offline or preview environments keep local updates queued safely
   }
+  return null;
 }
 
 async function persistSessionAndLocalAccount(session: DriverSession): Promise<void> {
@@ -734,7 +738,12 @@ export async function registerDriver(
         authToken: string;
         driverId: string;
         authorizedVehicleClass?: string;
+        trips?: DriverTrip[];
+        activeTripId?: string;
       };
+      const serverTrips =
+        Array.isArray(data.trips) && data.trips.length > 0 ? data.trips : trips;
+      const serverPrimary = serverTrips[0] ?? primaryTrip;
       const session: DriverSession = {
         authToken: data.authToken,
         driverId: data.driverId,
@@ -745,12 +754,12 @@ export async function registerDriver(
         vehicleNumber: normalizedVehicle,
         vehicleType: input.vehicleType,
         passengerCapacity: input.passengerCapacity,
-        routeLabel: primaryTrip.routeLabel,
-        startStop: primaryTrip.startStop,
-        intermediateStops: primaryTrip.intermediateStops,
-        dropoffStop: primaryTrip.dropoffStop,
-        trips,
-        activeTripId: primaryTrip.id,
+        routeLabel: serverPrimary.routeLabel,
+        startStop: serverPrimary.startStop,
+        intermediateStops: serverPrimary.intermediateStops,
+        dropoffStop: serverPrimary.dropoffStop,
+        trips: serverTrips,
+        activeTripId: data.activeTripId ?? serverPrimary.id,
         authorizationStatus: 'verified',
         authorizedVehicleClass:
           data.authorizedVehicleClass ?? getExpectedVehicleClass(input.vehicleType),
@@ -842,12 +851,26 @@ export async function saveDriverTrip(
     activeTripId: savedTrip.id,
   };
 
-  await persistSessionAndLocalAccount(updated);
-  void syncSessionPatchToServer(updated, '/api/driver/trips', {
-    trips: updated.trips,
-    activeTripId: updated.activeTripId,
-  });
-  return updated;
+  const synced = await syncSessionPatchToServer<{ trips?: DriverTrip[] }>(
+    updated,
+    '/api/driver/trips',
+    {
+      trips: updated.trips,
+      activeTripId: updated.activeTripId,
+    }
+  );
+
+  const finalSession: DriverSession =
+    synced?.trips && synced.trips.length > 0
+      ? {
+          ...updated,
+          trips: synced.trips,
+          activeTripId: synced.trips[0].id,
+        }
+      : updated;
+
+  await persistSessionAndLocalAccount(finalSession);
+  return finalSession;
 }
 
 export async function deleteDriverTrip(
@@ -872,12 +895,26 @@ export async function deleteDriverTrip(
     activeTripId: nextActive.id,
   };
 
-  await persistSessionAndLocalAccount(updated);
-  void syncSessionPatchToServer(updated, '/api/driver/trips', {
-    trips: updated.trips,
-    activeTripId: updated.activeTripId,
-  });
-  return updated;
+  const synced = await syncSessionPatchToServer<{ trips?: DriverTrip[] }>(
+    updated,
+    '/api/driver/trips',
+    {
+      trips: updated.trips,
+      activeTripId: updated.activeTripId,
+    }
+  );
+
+  const finalSession: DriverSession =
+    synced?.trips && synced.trips.length > 0
+      ? {
+          ...updated,
+          trips: synced.trips,
+          activeTripId: synced.trips[0].id,
+        }
+      : updated;
+
+  await persistSessionAndLocalAccount(finalSession);
+  return finalSession;
 }
 
 export async function updateVehicleSettings(

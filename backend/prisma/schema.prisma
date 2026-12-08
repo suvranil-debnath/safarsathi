@@ -1,0 +1,197 @@
+generator client {
+  provider = "prisma-client-js"
+}
+
+datasource db {
+  provider = "postgresql"
+  url      = env("DATABASE_URL")
+}
+
+enum AuthorizationStatus {
+  UNVERIFIED
+  VERIFIED
+  REVOKED
+}
+
+enum VehicleType {
+  bus
+  minibus
+  auto
+  magic_van
+  ferry
+}
+
+enum StopKind {
+  MAJOR
+  SUB_STOP
+}
+
+enum TripStatus {
+  SCHEDULED
+  ACTIVE
+  COMPLETED
+  CANCELLED
+}
+
+enum EmitterSource {
+  DRIVER
+  PASSENGER_HANDOVER
+}
+
+model Driver {
+  id                     String              @id @default(cuid())
+  deviceUuid             String
+  phoneNumber            String              @unique
+  passwordHash           String
+  authorizationStatus    AuthorizationStatus @default(UNVERIFIED)
+  authorizedVehicleClass String
+  verifiedAt             DateTime?
+  createdAt              DateTime            @default(now())
+  updatedAt              DateTime            @updatedAt
+
+  kyc      DriverKyc?
+  vehicles Vehicle[]
+  trips    Trip[]
+}
+
+model DriverKyc {
+  id                     String              @id @default(cuid())
+  driverId               String              @unique
+  dlNumber               String              @unique
+  dob                    String
+  verificationStatus     AuthorizationStatus @default(UNVERIFIED)
+  authorizedVehicleClass String
+  govtVerificationJson   Json
+  verifiedAt             DateTime?
+  createdAt              DateTime            @default(now())
+  updatedAt              DateTime            @updatedAt
+
+  driver Driver @relation(fields: [driverId], references: [id], onDelete: Cascade)
+}
+
+model Passenger {
+  id         String   @id @default(cuid())
+  uuid       String   @unique
+  lastSeenAt DateTime @default(now())
+  createdAt  DateTime @default(now())
+
+  ghostReports GhostReport[]
+}
+
+model Vehicle {
+  id                String      @id @default(cuid())
+  vehicleNumber     String      @unique
+  vehicleType       VehicleType
+  passengerCapacity Int
+  driverId          String
+  createdAt         DateTime    @default(now())
+  updatedAt         DateTime    @updatedAt
+
+  driver Driver @relation(fields: [driverId], references: [id], onDelete: Cascade)
+  trips  Trip[]
+
+  @@index([driverId])
+}
+
+model Route {
+  id              String   @id @default(cuid())
+  code            String
+  name            String
+  startName       String
+  endName         String
+  startLat        Float
+  startLng        Float
+  endLat          Float
+  endLng          Float
+  geofenceRadiusM Float    @default(150)
+  polylineCoords  Json
+  createdAt       DateTime @default(now())
+  updatedAt       DateTime @updatedAt
+
+  stops Stop[]
+  trips Trip[]
+
+  @@index([startName, endName])
+}
+
+model Stop {
+  id              String   @id @default(cuid())
+  routeId         String
+  name            String
+  kind            StopKind @default(SUB_STOP)
+  isMajor         Boolean  @default(false)
+  landmarkType    String?
+  osmNodeId       String?
+  sequenceOrder   Int
+  positionPercent Float
+  latitude        Float
+  longitude       Float
+  createdAt       DateTime @default(now())
+
+  route Route @relation(fields: [routeId], references: [id], onDelete: Cascade)
+
+  @@index([routeId, sequenceOrder])
+  @@index([latitude, longitude])
+}
+
+model Trip {
+  id                    String        @id @default(cuid())
+  routeId               String
+  vehicleId             String
+  driverId              String
+  departureTime         String
+  arrivalTime           String
+  status                TripStatus    @default(SCHEDULED)
+  activeEmitterSource   EmitterSource @default(DRIVER)
+  promotedPassengerUuid String?
+  progressPercentage    Float         @default(0)
+  currentSpeedKmh       Float         @default(0)
+  etaMinutes            Int           @default(0)
+  lastLat               Float?
+  lastLng               Float?
+  lastPingAt            DateTime?
+  startedAt             DateTime?
+  completedAt           DateTime?
+  createdAt             DateTime      @default(now())
+  updatedAt             DateTime      @updatedAt
+
+  route           Route            @relation(fields: [routeId], references: [id], onDelete: Cascade)
+  vehicle         Vehicle          @relation(fields: [vehicleId], references: [id], onDelete: Cascade)
+  driver          Driver           @relation(fields: [driverId], references: [id], onDelete: Cascade)
+  telemetryPoints TelemetryPoint[]
+  ghostReports    GhostReport[]
+
+  @@index([status, updatedAt])
+  @@index([driverId, status])
+  @@index([vehicleId, status])
+}
+
+model TelemetryPoint {
+  id              String        @id @default(cuid())
+  tripId          String
+  emitterType     EmitterSource
+  emitterId       String
+  latitude        Float
+  longitude       Float
+  speedKmh        Float
+  heading         Float
+  snappedProgress Float         @default(0)
+  recordedAt      DateTime      @default(now())
+
+  trip Trip @relation(fields: [tripId], references: [id], onDelete: Cascade)
+
+  @@index([tripId, recordedAt])
+}
+
+model GhostReport {
+  id          String   @id @default(cuid())
+  tripId      String
+  passengerId String
+  reason      String?
+  createdAt   DateTime @default(now())
+
+  trip      Trip      @relation(fields: [tripId], references: [id], onDelete: Cascade)
+  passenger Passenger @relation(fields: [passengerId], references: [id], onDelete: Cascade)
+
+  @@index([tripId])
+}

@@ -3,7 +3,7 @@ import * as Crypto from 'expo-crypto';
 import * as SecureStore from 'expo-secure-store';
 import { Platform } from 'react-native';
 
-import { STORAGE_KEYS } from '@/constants/config';
+import { PASSENGER_CONFIG, STORAGE_KEYS } from '@/constants/config';
 
 /**
  * Strictly zero-login passenger identification:
@@ -29,4 +29,20 @@ export async function getOrCreatePassengerUuid(): Promise<string> {
   }
 
   return freshUuid;
+}
+
+export async function syncPassengerBootstrap(uuid: string): Promise<void> {
+  try {
+    const controller = new AbortController();
+    const timeoutId = setTimeout(() => controller.abort(), 2000);
+    await fetch(`${PASSENGER_CONFIG.API_BASE_URL}/api/passengers/bootstrap`, {
+      method: 'POST',
+      signal: controller.signal,
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ uuid }),
+    });
+    clearTimeout(timeoutId);
+  } catch {
+    // Offline fallback continues smoothly using device UUID
+  }
 }
