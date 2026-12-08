@@ -47,6 +47,9 @@ export interface TelemetryPayload {
   deviceUuid: string;
   authToken: string;
   vehicleNumber: string;
+  vehicleType?: VehicleType;
+  tripId?: string;
+  routeLabel?: string;
   latitude: number;
   longitude: number;
   speedKmh: number;

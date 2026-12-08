@@ -1,17 +1,16 @@
 import {
-  AlertTriangle,
-  ArrowRight,
   ChevronRight,
   Clock,
   Navigation,
   Radio,
-  Users,
 } from 'lucide-react-native';
 import React, { memo } from 'react';
 import { Pressable, Text, View } from 'react-native';
 
-import { VehicleTypeBadge } from '@/components/common/VehicleTypeBadge';
+import { VehicleTypeIcon } from '@/components/common/VehicleTypeBadge';
+import { VEHICLE_TYPE_LABELS } from '@/constants/config';
 import type { ActiveVehicle, SignalPhase } from '@/types/transit';
+import { formatTime12h, isValidTime24h } from '@/utils/time';
 
 interface VehicleResultCardProps {
   vehicle: ActiveVehicle;
@@ -19,47 +18,32 @@ interface VehicleResultCardProps {
   onPress: (vehicleId: string) => void;
 }
 
-const SIGNAL_STYLES: Record<
+const SIGNAL_VISUALS: Record<
   SignalPhase,
   {
-    label: string;
-    bg: string;
-    text: string;
     bar: string;
-    accentStrip: string;
+    iconBox: string;
     iconColor: string;
   }
 > = {
   live: {
-    label: 'Live GPS',
-    bg: 'bg-emerald-50 border-emerald-200',
-    text: 'text-emerald-800',
     bar: 'bg-emerald-600',
-    accentStrip: 'bg-emerald-500',
+    iconBox: 'bg-emerald-50 border-emerald-200',
     iconColor: '#059669',
   },
   dead_reckoning: {
-    label: 'Projected',
-    bg: 'bg-amber-50 border-amber-200',
-    text: 'text-amber-900',
     bar: 'bg-amber-500',
-    accentStrip: 'bg-amber-500',
+    iconBox: 'bg-amber-50 border-amber-200',
     iconColor: '#D97706',
   },
   handover: {
-    label: 'Crowd Relay',
-    bg: 'bg-blue-50 border-blue-200',
-    text: 'text-blue-900',
     bar: 'bg-blue-600',
-    accentStrip: 'bg-blue-600',
+    iconBox: 'bg-blue-50 border-blue-200',
     iconColor: '#2563EB',
   },
   offline: {
-    label: 'Cached',
-    bg: 'bg-slate-100 border-slate-200',
-    text: 'text-slate-700',
-    bar: 'bg-slate-500',
-    accentStrip: 'bg-slate-400',
+    bar: 'bg-slate-400',
+    iconBox: 'bg-slate-100 border-slate-200',
     iconColor: '#64748B',
   },
 };
@@ -69,109 +53,100 @@ export const VehicleResultCard = memo(function VehicleResultCard({
   isUserContributing,
   onPress,
 }: VehicleResultCardProps) {
-  const signal = SIGNAL_STYLES[vehicle.signalPhase];
+  const signal = SIGNAL_VISUALS[vehicle.signalPhase];
   const nextStop =
     vehicle.stops.find((s) => s.positionPercent > vehicle.progressPercentage) ??
     vehicle.stops[vehicle.stops.length - 1];
+  const hasSchedule =
+    isValidTime24h(vehicle.departureTime) && isValidTime24h(vehicle.arrivalTime);
+  const seatsLabel =
+    typeof vehicle.passengerCapacity === 'number' && vehicle.passengerCapacity > 0
+      ? `${vehicle.passengerCapacity} seats`
+      : null;
 
   return (
     <Pressable
       onPress={() => onPress(vehicle.id)}
       accessibilityRole="button"
-      accessibilityLabel={`Open live timeline for ${vehicle.routeCode} from ${vehicle.origin} to ${vehicle.destination}`}
-      className="bg-white rounded-3xl border border-slate-200/90 mb-3.5 overflow-hidden flex-row active:bg-slate-50 shadow-sm"
+      accessibilityLabel={`Open live timeline for ${vehicle.origin} to ${vehicle.destination}`}
+      className="bg-white rounded-3xl border border-slate-200 p-4 mb-3 gap-3 active:bg-slate-50"
     >
-      {/* Signal status left accent bar */}
-      <View className={`w-1.5 ${signal.accentStrip}`} />
-
-      <View className="flex-1 p-4">
-        <View className="flex-row items-center justify-between gap-2">
-          <View className="flex-row items-center gap-2 flex-wrap flex-1">
-            <View className="bg-transit-navy rounded-xl px-3 py-1">
-              <Text className="text-xs font-extrabold text-white tracking-wide">
-                {vehicle.routeCode}
-              </Text>
-            </View>
-            <VehicleTypeBadge type={vehicle.vehicleType} />
-          </View>
-
+      {/* Top Row matching Driver Card Identity: Icon + Start → End + Number Plate */}
+      <View className="flex-row items-center justify-between gap-2.5">
+        <View className="flex-row items-center gap-2.5 flex-1">
           <View
-            className={`flex-row items-center gap-1.5 rounded-full border px-2.5 py-1 ${signal.bg}`}
+            className={`w-10 h-10 rounded-xl border items-center justify-center ${signal.iconBox}`}
           >
-            {vehicle.signalPhase === 'dead_reckoning' ? (
-              <AlertTriangle size={12} color={signal.iconColor} strokeWidth={2.5} />
-            ) : (
-              <Radio size={12} color={signal.iconColor} strokeWidth={2.5} />
-            )}
-            <Text className={`text-[11px] font-extrabold ${signal.text}`}>
-              {signal.label}
-            </Text>
+            <VehicleTypeIcon type={vehicle.vehicleType} size={18} color={signal.iconColor} />
           </View>
-        </View>
-
-        <View className="mt-3.5 flex-row items-center justify-between gap-3">
           <View className="flex-1">
-            <View className="flex-row items-center gap-1.5 flex-wrap">
-              <Text className="text-base font-extrabold text-slate-900">
-                {vehicle.origin}
-              </Text>
-              <ArrowRight size={14} color="#64748B" strokeWidth={2.5} />
-              <Text className="text-base font-extrabold text-slate-900">
-                {vehicle.destination}
-              </Text>
-            </View>
-
-            <View className="flex-row items-center gap-1.5 mt-1.5">
-              <Navigation size={12} color="#0D9488" strokeWidth={2.4} />
-              <Text className="text-xs font-semibold text-slate-600" numberOfLines={1}>
-                Next: {nextStop?.name ?? vehicle.destination} · {vehicle.vehicleNumber}
-              </Text>
-            </View>
-          </View>
-
-          <View className="bg-slate-50 border border-slate-200 rounded-2xl px-3 py-2 items-center min-w-[74px]">
-            <View className="flex-row items-center gap-1">
-              <Clock size={12} color="#059669" strokeWidth={2.5} />
-              <Text className="text-base font-extrabold text-slate-900">
-                {vehicle.etaMinutes}m
-              </Text>
-            </View>
-            <Text className="text-[11px] font-bold text-slate-500 mt-0.5">
-              {vehicle.progressPercentage}%
+            <Text
+              className="text-base font-extrabold text-transit-navy tracking-tight"
+              numberOfLines={1}
+            >
+              {vehicle.origin} → {vehicle.destination}
+            </Text>
+            <Text className="text-[11px] font-semibold text-slate-500 mt-0.5" numberOfLines={1}>
+              {VEHICLE_TYPE_LABELS[vehicle.vehicleType]}
+              {seatsLabel ? ` · ${seatsLabel}` : ''}
+              {hasSchedule
+                ? ` · ${formatTime12h(vehicle.departureTime!)} → ${formatTime12h(vehicle.arrivalTime!)}`
+                : ` · ${vehicle.routeCode}`}
             </Text>
           </View>
         </View>
 
-        <View className="mt-3.5 h-2 w-full rounded-full bg-slate-100 overflow-hidden">
+        <View className="rounded-xl bg-slate-50 border border-slate-200 px-2.5 py-1">
+          <Text className="text-[11px] font-bold text-slate-700">
+            {vehicle.vehicleNumber}
+          </Text>
+        </View>
+      </View>
+
+      {/* Recessed Info Box matching Driver Card Inner Box */}
+      <View className="bg-slate-50 border border-slate-200/80 rounded-2xl px-3.5 py-3 gap-2.5">
+        <View className="flex-row items-center justify-between gap-2">
+          <View className="flex-row items-center gap-1.5 flex-1">
+            <Navigation size={12} color="#0D9488" strokeWidth={2.4} />
+            <Text className="text-xs font-bold text-slate-700 flex-1" numberOfLines={1}>
+              Next: {nextStop?.name ?? vehicle.destination}
+            </Text>
+          </View>
+
+          <View className="flex-row items-center gap-1">
+            <Clock size={12} color="#059669" strokeWidth={2.5} />
+            <Text className="text-xs font-extrabold text-emerald-700">
+              {vehicle.etaMinutes}m
+            </Text>
+          </View>
+        </View>
+
+        <View className="h-2 w-full rounded-full bg-slate-200 overflow-hidden">
           <View
             className={`h-full rounded-full ${signal.bar}`}
-            style={{ width: `${Math.min(100, Math.max(5, vehicle.progressPercentage))}%` }}
+            style={{
+              width: `${Math.min(100, Math.max(5, vehicle.progressPercentage))}%`,
+            }}
           />
         </View>
+      </View>
 
-        <View className="mt-3.5 pt-3 border-t border-slate-100 flex-row items-center justify-between">
-          <View className="flex-row items-center gap-2.5 flex-wrap">
-            <View className="flex-row items-center gap-1.5">
-              <Users size={13} color="#475569" strokeWidth={2.2} />
-              <Text className="text-xs font-semibold text-slate-600">
-                {vehicle.passengerContributors} riders verifying
+      {/* Bottom Row */}
+      <View className="flex-row items-center justify-between">
+        <View className="flex-row items-center gap-2">
+          {isUserContributing ? (
+            <View className="flex-row items-center gap-1 bg-blue-50 border border-blue-200 px-2.5 py-1 rounded-full">
+              <Radio size={11} color="#2563EB" strokeWidth={2.5} />
+              <Text className="text-[11px] font-extrabold text-blue-700">
+                Sharing Live
               </Text>
             </View>
+          ) : null}
+        </View>
 
-            {isUserContributing ? (
-              <View className="flex-row items-center gap-1 bg-blue-50 border border-blue-200 px-2 py-0.5 rounded-full">
-                <Radio size={11} color="#2563EB" strokeWidth={2.5} />
-                <Text className="text-[11px] font-extrabold text-blue-700">
-                  You are emitting
-                </Text>
-              </View>
-            ) : null}
-          </View>
-
-          <View className="flex-row items-center gap-0.5 bg-blue-50 px-2.5 py-1 rounded-full">
-            <Text className="text-xs font-bold text-blue-700">Track</Text>
-            <ChevronRight size={14} color="#1D4ED8" strokeWidth={2.5} />
-          </View>
+        <View className="flex-row items-center gap-1 bg-slate-100 border border-slate-200 px-3 py-1 rounded-xl">
+          <Text className="text-xs font-extrabold text-transit-navy">Track</Text>
+          <ChevronRight size={14} color="#0B1F3A" strokeWidth={2.5} />
         </View>
       </View>
     </Pressable>

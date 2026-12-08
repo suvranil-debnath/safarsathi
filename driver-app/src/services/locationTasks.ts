@@ -1,6 +1,7 @@
 import * as Crypto from 'expo-crypto';
 import * as Location from 'expo-location';
 import * as TaskManager from 'expo-task-manager';
+import { Platform } from 'react-native';
 
 import { DRIVER_CONFIG } from '@/constants/config';
 import { getStoredDriverSession } from '@/services/driverAuthService';
@@ -15,6 +16,21 @@ interface LocationTaskData {
 
 type TelemetryListener = (patch: Partial<DriverTelemetrySnapshot>) => void;
 const telemetryListeners = new Set<TelemetryListener>();
+let foregroundWatchSub: Location.LocationSubscription | null = null;
+
+async function canUseBackgroundLocationTasks(): Promise<boolean> {
+  if (Platform.OS === 'web') {
+    return false;
+  }
+  if (typeof Location.hasStartedLocationUpdatesAsync !== 'function') {
+    return false;
+  }
+  try {
+    return await TaskManager.isAvailableAsync();
+  } catch {
+    return false;
+  }
+}
 
 export function subscribeDriverTelemetry(listener: TelemetryListener): () => void {
   telemetryListeners.add(listener);
@@ -59,6 +75,9 @@ async function processDriverLocations(locations: Location.LocationObject[]): Pro
       deviceUuid: session.deviceUuid,
       authToken: session.authToken,
       vehicleNumber: session.vehicleNumber,
+      vehicleType: session.vehicleType,
+      tripId: session.activeTripId,
+      routeLabel: session.routeLabel,
       latitude: loc.coords.latitude,
       longitude: loc.coords.longitude,
       speedKmh,
@@ -89,12 +108,50 @@ export async function getLocationPermissionSummary(): Promise<{
   foreground: boolean;
   background: boolean;
 }> {
-  const fg = await Location.getForegroundPermissionsAsync();
-  const bg = await Location.getBackgroundPermissionsAsync();
-  return {
-    foreground: fg.status === Location.PermissionStatus.GRANTED,
-    background: bg.status === Location.PermissionStatus.GRANTED,
-  };
+  let foreground = false;
+  let background = false;
+
+  try {
+    const fg = await Location.getForegroundPermissionsAsync();
+    foreground = fg.status === Location.PermissionStatus.GRANTED;
+  } catch {
+    foreground = false;
+  }
+
+  try {
+    if (Platform.OS === 'web') {
+      background = foreground;
+    } else {
+      const bg = await Location.getBackgroundPermissionsAsync();
+      background = bg.status === Location.PermissionStatus.GRANTED;
+    }
+  } catch {
+    background = false;
+  }
+
+  return { foreground, background };
+}
+
+async function startForegroundWatchFallback(): Promise<boolean> {
+  if (foregroundWatchSub) {
+    return true;
+  }
+
+  try {
+    foregroundWatchSub = await Location.watchPositionAsync(
+      {
+        accuracy: Location.Accuracy.High,
+        timeInterval: DRIVER_CONFIG.TELEMETRY_INTERVAL_MS,
+        distanceInterval: 0,
+      },
+      (location) => {
+        void processDriverLocations([location]);
+      }
+    );
+    return true;
+  } catch {
+    return false;
+  }
 }
 
 export async function startPassiveDriverTracking(): Promise<boolean> {
@@ -103,43 +160,73 @@ export async function startPassiveDriverTracking(): Promise<boolean> {
     return false;
   }
 
-  const fg = await Location.requestForegroundPermissionsAsync();
-  if (fg.status !== Location.PermissionStatus.GRANTED) {
+  let fgGranted = false;
+  try {
+    const fg = await Location.requestForegroundPermissionsAsync();
+    fgGranted = fg.status === Location.PermissionStatus.GRANTED;
+  } catch {
+    fgGranted = false;
+  }
+
+  if (!fgGranted) {
     return false;
   }
 
-  await Location.requestBackgroundPermissionsAsync();
+  let trackingStarted = false;
 
-  const alreadyStarted = await Location.hasStartedLocationUpdatesAsync(
-    DRIVER_PASSIVE_TELEMETRY_TASK
-  );
+  if (await canUseBackgroundLocationTasks()) {
+    try {
+      await Location.requestBackgroundPermissionsAsync();
 
-  if (!alreadyStarted) {
-    await Location.startLocationUpdatesAsync(DRIVER_PASSIVE_TELEMETRY_TASK, {
-      accuracy: Location.Accuracy.BestForNavigation,
-      timeInterval: DRIVER_CONFIG.TELEMETRY_INTERVAL_MS,
-      distanceInterval: 0,
-      activityType: Location.ActivityType.AutomotiveNavigation,
-      showsBackgroundLocationIndicator: true,
-      pausesUpdatesAutomatically: false,
-      foregroundService: {
-        notificationTitle: 'SafarSathi Driver Telemetry Active',
-        notificationBody: `Zero-touch tracking running every 3s for ${session.routeLabel}.`,
-        notificationColor: '#059669',
-      },
-    });
+      const alreadyStarted = await Location.hasStartedLocationUpdatesAsync(
+        DRIVER_PASSIVE_TELEMETRY_TASK
+      );
+
+      if (!alreadyStarted) {
+        await Location.startLocationUpdatesAsync(DRIVER_PASSIVE_TELEMETRY_TASK, {
+          accuracy: Location.Accuracy.BestForNavigation,
+          timeInterval: DRIVER_CONFIG.TELEMETRY_INTERVAL_MS,
+          distanceInterval: 0,
+          activityType: Location.ActivityType.AutomotiveNavigation,
+          showsBackgroundLocationIndicator: true,
+          pausesUpdatesAutomatically: false,
+          foregroundService: {
+            notificationTitle: 'SafarSathi Driver Telemetry Active',
+            notificationBody: `Zero-touch tracking running every 3s for ${session.routeLabel}.`,
+            notificationColor: '#059669',
+          },
+        });
+      }
+      trackingStarted = true;
+    } catch {
+      trackingStarted = await startForegroundWatchFallback();
+    }
+  } else {
+    trackingStarted = await startForegroundWatchFallback();
   }
 
-  notifyTelemetryListeners({ isTaskRunning: true });
-  return true;
+  notifyTelemetryListeners({ isTaskRunning: trackingStarted });
+  return trackingStarted;
 }
 
 export async function stopPassiveDriverTracking(): Promise<void> {
-  const started = await Location.hasStartedLocationUpdatesAsync(
-    DRIVER_PASSIVE_TELEMETRY_TASK
-  );
-  if (started) {
-    await Location.stopLocationUpdatesAsync(DRIVER_PASSIVE_TELEMETRY_TASK);
+  if (foregroundWatchSub) {
+    foregroundWatchSub.remove();
+    foregroundWatchSub = null;
   }
+
+  if (await canUseBackgroundLocationTasks()) {
+    try {
+      const started = await Location.hasStartedLocationUpdatesAsync(
+        DRIVER_PASSIVE_TELEMETRY_TASK
+      );
+      if (started) {
+        await Location.stopLocationUpdatesAsync(DRIVER_PASSIVE_TELEMETRY_TASK);
+      }
+    } catch {
+      // Ignore unavailability during teardown
+    }
+  }
+
   notifyTelemetryListeners({ isTaskRunning: false, isMotionActive: false });
 }

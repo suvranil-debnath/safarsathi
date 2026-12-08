@@ -40,7 +40,7 @@ export default function DriverLiveTabScreen(): React.JSX.Element {
           <View className="flex-row items-center gap-2 mb-1.5">
             <Gauge size={18} color="#10B981" strokeWidth={2.3} />
             <Text className="text-xs font-extrabold uppercase tracking-widest text-slate-400">
-              Current Speed
+              Speed
             </Text>
           </View>
           <View className="flex-row items-baseline gap-2">
@@ -63,8 +63,8 @@ export default function DriverLiveTabScreen(): React.JSX.Element {
                 />
                 <Text className="text-xs font-extrabold uppercase tracking-wider text-white">
                   {featured.mode === 'current'
-                    ? `Current Trip · #${featured.tripNumber}`
-                    : `Upcoming Trip · #${featured.tripNumber}`}
+                    ? `Now · Trip ${featured.tripNumber}`
+                    : `Next · Trip ${featured.tripNumber}`}
                 </Text>
               </View>
 
@@ -90,7 +90,7 @@ export default function DriverLiveTabScreen(): React.JSX.Element {
             <View className="flex-row items-center justify-between bg-oled-elevated border border-slate-800 rounded-2xl p-3.5">
               <View className="flex-1">
                 <Text className="text-[10px] font-bold uppercase text-slate-400">
-                  Leaves {featured.trip.startStop}
+                  From {featured.trip.startStop}
                 </Text>
                 <Text className="text-lg font-extrabold text-emerald-400 mt-0.5">
                   {formatTime12h(featured.trip.departureTime)}
@@ -101,7 +101,7 @@ export default function DriverLiveTabScreen(): React.JSX.Element {
 
               <View className="flex-1 items-end">
                 <Text className="text-[10px] font-bold uppercase text-slate-400">
-                  Arrives {featured.trip.dropoffStop}
+                  To {featured.trip.dropoffStop}
                 </Text>
                 <Text className="text-lg font-extrabold text-amber-400 mt-0.5">
                   {formatTime12h(featured.trip.arrivalTime)}
@@ -118,6 +118,8 @@ export default function DriverLiveTabScreen(): React.JSX.Element {
             startStop={activeTrip.startStop}
             intermediateStops={activeTrip.intermediateStops}
             dropoffStop={activeTrip.dropoffStop}
+            departureTime={activeTrip.departureTime}
+            arrivalTime={activeTrip.arrivalTime}
             progressPercent={featured?.progressPercent ?? 0}
             vehicleType={session.vehicleType}
           />
@@ -128,7 +130,7 @@ export default function DriverLiveTabScreen(): React.JSX.Element {
           <View className="flex-row items-center gap-2 mb-1">
             <Clock size={15} color="#38BDF8" strokeWidth={2.3} />
             <Text className="text-xs font-extrabold uppercase tracking-wider text-slate-300">
-              Today&apos;s Timetable ({rows.length})
+              Today&apos;s Trips ({rows.length})
             </Text>
           </View>
 
@@ -187,7 +189,7 @@ export default function DriverLiveTabScreen(): React.JSX.Element {
                     {trip.startStop} → {trip.dropoffStop}
                   </Text>
                   <Text className="text-[11px] font-bold text-slate-400">
-                    Trip #{tripNumber}
+                    Trip {tripNumber}
                     {dur ? ` · ${dur}` : ''}
                   </Text>
                 </View>

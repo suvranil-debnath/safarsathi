@@ -53,13 +53,22 @@ export function normalizePhoneNumber(raw: string): string {
   return digits;
 }
 
-export function isValidTime24h(value: string): boolean {
-  return /^([01]\d|2[0-3]):[0-5]\d$/.test(value.trim());
+export function isValidTime24h(value?: string): value is string {
+  return Boolean(value && /^([01]\d|2[0-3]):[0-5]\d$/.test(value.trim()));
 }
 
-function toMinutes(time24: string): number {
+export function toMinutes(time24: string): number {
   const [h, m] = time24.split(':').map(Number);
   return h * 60 + m;
+}
+
+export function formatMinutes12h(totalMinutes: number): string {
+  const normalized = ((Math.round(totalMinutes) % (24 * 60)) + 24 * 60) % (24 * 60);
+  const h = Math.floor(normalized / 60);
+  const m = normalized % 60;
+  const period = h >= 12 ? 'PM' : 'AM';
+  const hour12 = h % 12 === 0 ? 12 : h % 12;
+  return `${hour12}:${String(m).padStart(2, '0')} ${period}`;
 }
 
 export function formatScheduleDuration(departure: string, arrival: string): string | null {
@@ -167,7 +176,7 @@ export function evaluateTodayTrips(
         mode: 'current',
         tripNumber: currentIdx + 1,
         trip: active.trip,
-        statusLabel: remaining > 0 ? `${remaining}m remaining` : 'Arriving now',
+        statusLabel: remaining > 0 ? `${remaining}m left` : 'Arriving',
         progressPercent: pct,
       },
       rows,
@@ -179,7 +188,7 @@ export function evaluateTodayTrips(
     const minsUntil = Math.max(1, next.dep - nowMins);
     const hrs = Math.floor(minsUntil / 60);
     const mins = minsUntil % 60;
-    const countdown = hrs > 0 ? `Starts in ${hrs}h ${mins}m` : `Starts in ${mins}m`;
+    const countdown = hrs > 0 ? `In ${hrs}h ${mins}m` : `In ${mins}m`;
 
     return {
       featured: {
@@ -199,7 +208,7 @@ export function evaluateTodayTrips(
       mode: 'tomorrow',
       tripNumber: 1,
       trip: firstTomorrow.trip,
-      statusLabel: 'Next scheduled trip tomorrow',
+      statusLabel: 'Tomorrow',
       progressPercent: 0,
     },
     rows,
@@ -513,6 +522,31 @@ async function hashPassword(password: string): Promise<string> {
   return Crypto.digestStringAsync(Crypto.CryptoDigestAlgorithm.SHA256, password);
 }
 
+async function syncSessionPatchToServer(
+  session: DriverSession,
+  endpoint: '/api/driver/trips' | '/api/driver/vehicle',
+  body: Record<string, unknown>
+): Promise<void> {
+  if (session.isDemoSession) return;
+  try {
+    const controller = new AbortController();
+    const timeoutId = setTimeout(() => controller.abort(), 3000);
+    await fetch(`${DRIVER_CONFIG.API_BASE_URL}${endpoint}`, {
+      method: 'PUT',
+      signal: controller.signal,
+      headers: {
+        'Content-Type': 'application/json',
+        Authorization: `Bearer ${session.authToken}`,
+        'X-Device-UUID': session.deviceUuid,
+      },
+      body: JSON.stringify(body),
+    });
+    clearTimeout(timeoutId);
+  } catch {
+    // Offline or preview environments keep local updates queued safely
+  }
+}
+
 async function persistSessionAndLocalAccount(session: DriverSession): Promise<void> {
   await writeSecureItem(STORAGE_KEYS.DRIVER_SESSION, JSON.stringify(session));
 
@@ -809,6 +843,10 @@ export async function saveDriverTrip(
   };
 
   await persistSessionAndLocalAccount(updated);
+  void syncSessionPatchToServer(updated, '/api/driver/trips', {
+    trips: updated.trips,
+    activeTripId: updated.activeTripId,
+  });
   return updated;
 }
 
@@ -835,6 +873,10 @@ export async function deleteDriverTrip(
   };
 
   await persistSessionAndLocalAccount(updated);
+  void syncSessionPatchToServer(updated, '/api/driver/trips', {
+    trips: updated.trips,
+    activeTripId: updated.activeTripId,
+  });
   return updated;
 }
 
@@ -858,6 +900,11 @@ export async function updateVehicleSettings(
   };
 
   await persistSessionAndLocalAccount(updated);
+  void syncSessionPatchToServer(updated, '/api/driver/vehicle', {
+    vehicleNumber: updated.vehicleNumber,
+    vehicleType: updated.vehicleType,
+    passengerCapacity: updated.passengerCapacity,
+  });
   return updated;
 }
 

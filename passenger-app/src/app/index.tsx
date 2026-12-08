@@ -72,12 +72,12 @@ export default function PassengerSearchScreen(): React.JSX.Element {
         data={vehicles}
         keyExtractor={(item) => item.id}
         renderItem={renderItem}
-        contentContainerStyle={{ padding: 16, paddingBottom: 32 }}
+        contentContainerStyle={{ padding: 18, paddingBottom: 32 }}
         refreshControl={
           <RefreshControl refreshing={isRefetching} onRefresh={() => void refetch()} />
         }
         ListHeaderComponent={
-          <View className="mb-4">
+          <View className="mb-3.5">
             <RouteSearchCard
               origin={origin}
               destination={destination}
@@ -90,19 +90,19 @@ export default function PassengerSearchScreen(): React.JSX.Element {
               onClear={handleClear}
             />
 
-            <View className="flex-row items-center justify-between mt-5 px-1">
-              <Text className="text-sm font-bold text-slate-900">
-                Active Vehicles ({vehicles.length})
+            <View className="flex-row items-center justify-between mt-4 px-1">
+              <Text className="text-xs font-extrabold uppercase tracking-wider text-slate-600">
+                Active Rides ({vehicles.length})
               </Text>
               <Pressable
                 onPress={() => void refetch()}
                 hitSlop={10}
                 accessibilityRole="button"
-                accessibilityLabel="Refresh active vehicles"
-                className="flex-row items-center gap-1 py-1 px-2"
+                accessibilityLabel="Refresh active rides"
+                className="flex-row items-center gap-1.5 rounded-xl bg-white border border-slate-200 px-2.5 py-1 active:bg-slate-100"
               >
-                <RefreshCw size={13} color="#475569" />
-                <Text className="text-xs font-semibold text-slate-600">Live Sync</Text>
+                <RefreshCw size={12} color="#0B1F3A" strokeWidth={2.3} />
+                <Text className="text-xs font-bold text-transit-navy">Refresh</Text>
               </Pressable>
             </View>
           </View>
@@ -110,19 +110,19 @@ export default function PassengerSearchScreen(): React.JSX.Element {
         ListEmptyComponent={
           isLoading ? (
             <View className="py-16 items-center">
-              <ActivityIndicator size="large" color="#0F172A" />
-              <Text className="mt-3 text-sm font-medium text-slate-500">
-                Scanning active transit corridors...
+              <ActivityIndicator size="large" color="#0B1F3A" />
+              <Text className="mt-3 text-sm font-semibold text-slate-500">
+                Finding live rides...
               </Text>
             </View>
           ) : (
-            <View className="bg-white rounded-2xl border border-slate-200 p-8 items-center mt-2">
+            <View className="bg-white rounded-3xl border border-slate-200 p-8 items-center mt-2">
               <Bus size={28} color="#64748B" />
-              <Text className="mt-3 text-base font-bold text-slate-900">
-                No active vehicles on this corridor
+              <Text className="mt-3 text-base font-extrabold text-transit-navy">
+                No rides found
               </Text>
               <Text className="mt-1 text-xs text-slate-500 text-center">
-                Try another landmark or tap Reset to view live buses, autos, magic vans, and ferries.
+                Try another stop or tap Reset to view all live rides.
               </Text>
             </View>
           )

@@ -294,7 +294,7 @@ export const DriverAuthForm = memo(function DriverAuthForm({
 
             <View className="rounded-full bg-oled-surface border border-oled-border px-3 py-1">
               <Text className="text-xs font-bold text-emerald-400">
-                Step {step} of 2
+                Step {step} / 2
               </Text>
             </View>
           </View>
@@ -321,16 +321,16 @@ export const DriverAuthForm = memo(function DriverAuthForm({
           <View className="flex-1 justify-between">
             <View>
               <Text className="text-2xl font-extrabold text-white tracking-tight">
-                Driver Registration
+                Register
               </Text>
               <Text className="text-sm text-slate-400 mt-1.5 leading-5">
-                Set up your login credentials and verify your Driving License (text-only, zero photo uploads).
+                Enter your phone, password, and driving license.
               </Text>
 
               <View className="mt-5 bg-oled-surface rounded-3xl border border-oled-border p-5 gap-4">
                 <View>
                   <Text className="text-xs font-bold uppercase tracking-wider text-slate-300 mb-2">
-                    Driver Mobile Number
+                    Mobile Number
                   </Text>
                   <View className="flex-row items-center gap-3 bg-oled-elevated border border-slate-700 rounded-2xl px-3.5 min-h-[52px]">
                     <View className="w-8 h-8 rounded-xl bg-emerald-500/15 items-center justify-center">
@@ -357,7 +357,7 @@ export const DriverAuthForm = memo(function DriverAuthForm({
 
                 <View>
                   <Text className="text-xs font-bold uppercase tracking-wider text-slate-300 mb-2">
-                    Account Password
+                    Password
                   </Text>
                   <View className="flex-row items-center gap-3 bg-oled-elevated border border-slate-700 rounded-2xl px-3.5 min-h-[52px]">
                     <View className="w-8 h-8 rounded-xl bg-indigo-500/15 items-center justify-center">
@@ -395,7 +395,7 @@ export const DriverAuthForm = memo(function DriverAuthForm({
 
                 <View>
                   <Text className="text-xs font-bold uppercase tracking-wider text-slate-300 mb-2">
-                    Driving License (DL) Number
+                    License Number
                   </Text>
                   <View className="flex-row items-center gap-3 bg-oled-elevated border border-slate-700 rounded-2xl px-3.5 min-h-[52px]">
                     <View className="w-8 h-8 rounded-xl bg-sky-500/15 items-center justify-center">
@@ -419,7 +419,7 @@ export const DriverAuthForm = memo(function DriverAuthForm({
 
                 <View>
                   <Text className="text-xs font-bold uppercase tracking-wider text-slate-300 mb-2">
-                    Driver Date of Birth
+                    Date of Birth
                   </Text>
                   <View className="flex-row items-center gap-3 bg-oled-elevated border border-slate-700 rounded-2xl px-3.5 min-h-[52px]">
                     <View className="w-8 h-8 rounded-xl bg-amber-500/15 items-center justify-center">
@@ -444,7 +444,7 @@ export const DriverAuthForm = memo(function DriverAuthForm({
               <View className="mt-4 flex-row items-center gap-2.5 px-2">
                 <Lock size={14} color="#10B981" strokeWidth={2.3} />
                 <Text className="text-xs font-medium text-slate-400">
-                  Validated against RTO vehicle class & stored encrypted on-device.
+                  Text-only check. No photo needed.
                 </Text>
               </View>
             </View>
@@ -457,7 +457,7 @@ export const DriverAuthForm = memo(function DriverAuthForm({
                 className="min-h-[54px] rounded-2xl bg-emerald-600 active:bg-emerald-700 items-center justify-center flex-row gap-2.5"
               >
                 <Text className="text-base font-extrabold text-white">
-                  Continue to Vehicle & Route Setup
+                  Next: Vehicle & Route
                 </Text>
                 <ArrowRight size={19} color="#FFFFFF" strokeWidth={2.5} />
               </Pressable>
@@ -470,7 +470,7 @@ export const DriverAuthForm = memo(function DriverAuthForm({
               >
                 <Text className="text-xs font-bold text-slate-400">
                   Already registered?{' '}
-                  <Text className="text-emerald-400">Sign In with Mobile</Text>
+                  <Text className="text-emerald-400">Sign In</Text>
                 </Text>
               </Pressable>
             </View>
@@ -480,7 +480,7 @@ export const DriverAuthForm = memo(function DriverAuthForm({
             <View>
               <View className="flex-row items-center justify-between mb-2">
                 <Text className="text-2xl font-extrabold text-white tracking-tight">
-                  Vehicle & Route Setup
+                  Vehicle & Route
                 </Text>
 
                 <View className="flex-row items-center gap-1.5 rounded-full bg-emerald-950/70 border border-emerald-700/60 px-3 py-1">
@@ -492,13 +492,13 @@ export const DriverAuthForm = memo(function DriverAuthForm({
               </View>
 
               <Text className="text-sm text-slate-400 leading-5">
-                Choose your vehicle type, seating capacity, daily departure/arrival timings, and route stands.
+                Set your vehicle type, seats, timings, and stops.
               </Text>
 
               {/* Vehicle Type Selection */}
               <View className="mt-5">
                 <Text className="text-xs font-bold uppercase tracking-wider text-slate-300 mb-2.5">
-                  Vehicle Class & Passenger Capacity
+                  Vehicle Type
                 </Text>
                 <View className="gap-2.5">
                   {VEHICLE_TYPES.map((type) => {
@@ -564,7 +564,7 @@ export const DriverAuthForm = memo(function DriverAuthForm({
                 <View className="flex-row gap-3">
                   <View className="flex-1">
                     <Text className="text-xs font-bold uppercase tracking-wider text-slate-300 mb-2">
-                      Vehicle Number Plate
+                      Number Plate
                     </Text>
                     <View className="flex-row items-center gap-2.5 bg-oled-elevated border border-slate-700 rounded-2xl px-3 min-h-[50px]">
                       <View className="w-8 h-8 rounded-xl bg-emerald-500/15 items-center justify-center">
@@ -585,7 +585,7 @@ export const DriverAuthForm = memo(function DriverAuthForm({
 
                   <View className="w-32">
                     <Text className="text-xs font-bold uppercase tracking-wider text-slate-300 mb-2">
-                      Max Seats
+                      Seats
                     </Text>
                     <View className="flex-row items-center gap-2 bg-oled-elevated border border-slate-700 rounded-2xl px-3 min-h-[50px]">
                       <Users size={15} color="#38BDF8" strokeWidth={2.3} />
@@ -605,7 +605,7 @@ export const DriverAuthForm = memo(function DriverAuthForm({
 
                 <View>
                   <Text className="text-xs font-bold uppercase tracking-wider text-slate-300 mb-2">
-                    Route Number / Corridor Name
+                    Route Name (Optional)
                   </Text>
                   <View className="flex-row items-center gap-3 bg-oled-elevated border border-slate-700 rounded-2xl px-3.5 min-h-[50px]">
                     <View className="w-8 h-8 rounded-xl bg-sky-500/15 items-center justify-center">
@@ -627,7 +627,7 @@ export const DriverAuthForm = memo(function DriverAuthForm({
               <View className="mt-4 bg-oled-surface rounded-3xl border border-oled-border p-5 gap-3.5">
                 <View className="flex-row items-center justify-between">
                   <Text className="text-xs font-bold uppercase tracking-wider text-sky-400">
-                    Bus Timings / Shifts ({schedules.length})
+                    Timings ({schedules.length})
                   </Text>
                   <Text className="text-[11px] font-medium text-slate-400">
                     24h HH:MM
@@ -718,7 +718,7 @@ export const DriverAuthForm = memo(function DriverAuthForm({
                 >
                   <Plus size={15} color="#38BDF8" strokeWidth={2.5} />
                   <Text className="text-xs font-bold text-sky-300">
-                    Add Another Bus Timing / Shift
+                    Add Timing
                   </Text>
                 </Pressable>
               </View>
@@ -726,12 +726,12 @@ export const DriverAuthForm = memo(function DriverAuthForm({
               {/* Route Path Card */}
               <View className="mt-4 bg-oled-surface rounded-3xl border border-oled-border p-5 gap-4">
                 <Text className="text-xs font-bold uppercase tracking-wider text-emerald-400">
-                  Route Stands & Path
+                  Route Stops
                 </Text>
 
                 <View>
                   <Text className="text-xs font-bold uppercase tracking-wider text-slate-300 mb-2">
-                    Starting Point (Origin Stand)
+                    Start Stop
                   </Text>
                   <View className="flex-row items-center gap-3 bg-oled-elevated border border-slate-700 rounded-2xl px-3.5 min-h-[48px]">
                     <View className="w-3 h-3 rounded-full bg-emerald-500" />
@@ -749,10 +749,10 @@ export const DriverAuthForm = memo(function DriverAuthForm({
                 <View>
                   <View className="flex-row items-center justify-between mb-2">
                     <Text className="text-xs font-bold uppercase tracking-wider text-slate-300">
-                      Intermediate Stops ({intermediateStops.length})
+                      Middle Stops ({intermediateStops.length})
                     </Text>
                     <Text className="text-[11px] font-medium text-slate-400">
-                      Required between stands
+                      At least 1 stop
                     </Text>
                   </View>
 
@@ -798,14 +798,14 @@ export const DriverAuthForm = memo(function DriverAuthForm({
                   >
                     <Plus size={15} color="#38BDF8" strokeWidth={2.5} />
                     <Text className="text-xs font-bold text-sky-300">
-                      Add Another Intermediate Stop
+                      Add Stop
                     </Text>
                   </Pressable>
                 </View>
 
                 <View>
                   <Text className="text-xs font-bold uppercase tracking-wider text-slate-300 mb-2">
-                    Final Destination (Last Stand)
+                    End Stop
                   </Text>
                   <View className="flex-row items-center gap-3 bg-oled-elevated border border-slate-700 rounded-2xl px-3.5 min-h-[48px]">
                     <MapPin size={15} color="#F59E0B" strokeWidth={2.5} />
@@ -836,8 +836,8 @@ export const DriverAuthForm = memo(function DriverAuthForm({
               )}
               <Text className="text-base font-extrabold text-white">
                 {registerMutation.isPending
-                  ? 'Registering & Authorizing...'
-                  : 'Complete Registration & Activate'}
+                  ? 'Creating Account...'
+                  : 'Finish Setup'}
               </Text>
             </Pressable>
           </View>

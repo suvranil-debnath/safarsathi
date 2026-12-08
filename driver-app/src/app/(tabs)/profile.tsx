@@ -165,7 +165,7 @@ export default function DriverProfileTab(): React.JSX.Element {
             >
               <ArrowLeft size={16} color="#E2E8F0" strokeWidth={2.3} />
               <Text className="text-xs font-bold text-slate-200">
-                Operator Details
+                Account
               </Text>
             </Pressable>
 
@@ -176,7 +176,7 @@ export default function DriverProfileTab(): React.JSX.Element {
 
           <View className="bg-oled-surface border border-oled-border rounded-3xl p-5 gap-4">
             <Text className="text-xs font-extrabold uppercase tracking-wider text-slate-300">
-              Vehicle Class & Max Seats
+              Vehicle Type & Seats
             </Text>
 
             {errorMsg ? (
@@ -264,7 +264,7 @@ export default function DriverProfileTab(): React.JSX.Element {
                 <Save size={17} color="#FFFFFF" />
               )}
               <Text className="text-sm font-extrabold text-white">
-                Save Vehicle Details
+                Save Vehicle
               </Text>
             </Pressable>
           </View>
@@ -281,10 +281,10 @@ export default function DriverProfileTab(): React.JSX.Element {
       >
         <View>
           <Text className="text-2xl font-extrabold text-white tracking-tight">
-            Operator & Vehicle
+            Account
           </Text>
           <Text className="text-xs text-slate-400 mt-1">
-            Verified operator profile, registered vehicle details, and location permissions.
+            Your license, vehicle, and location access.
           </Text>
         </View>
 
@@ -306,7 +306,7 @@ export default function DriverProfileTab(): React.JSX.Element {
               </View>
               <View>
                 <Text className="text-sm font-extrabold text-white">
-                  Authorized Operator
+                  Driver
                 </Text>
                 <Text className="text-xs text-emerald-400 font-semibold">
                   {session.authorizedVehicleClass}
@@ -322,17 +322,17 @@ export default function DriverProfileTab(): React.JSX.Element {
 
           <View className="bg-oled-elevated border border-slate-800 rounded-2xl p-3.5 gap-2.5">
             <View className="flex-row justify-between">
-              <Text className="text-xs text-slate-400">Mobile Number</Text>
+              <Text className="text-xs text-slate-400">Mobile</Text>
               <Text className="text-xs font-bold text-white">
                 +91 {session.phoneNumber}
               </Text>
             </View>
             <View className="flex-row justify-between">
-              <Text className="text-xs text-slate-400">Driving License</Text>
+              <Text className="text-xs text-slate-400">License</Text>
               <Text className="text-xs font-bold text-white">{session.dlNumber}</Text>
             </View>
             <View className="flex-row justify-between">
-              <Text className="text-xs text-slate-400">Date of Birth</Text>
+              <Text className="text-xs text-slate-400">Birth Date</Text>
               <Text className="text-xs font-bold text-white">{session.dob}</Text>
             </View>
           </View>
@@ -347,10 +347,10 @@ export default function DriverProfileTab(): React.JSX.Element {
               </View>
               <View>
                 <Text className="text-sm font-extrabold text-white">
-                  Vehicle Details
+                  Vehicle
                 </Text>
                 <Text className="text-xs text-slate-400">
-                  Registered transit vehicle
+                  Your bus or auto
                 </Text>
               </View>
             </View>
@@ -369,7 +369,7 @@ export default function DriverProfileTab(): React.JSX.Element {
 
           <View className="bg-oled-elevated border border-slate-800 rounded-2xl p-3.5 gap-2.5">
             <View className="flex-row justify-between">
-              <Text className="text-xs text-slate-400">Vehicle Class</Text>
+              <Text className="text-xs text-slate-400">Type</Text>
               <Text className="text-xs font-bold text-white">
                 {VEHICLE_TYPE_LABELS[session.vehicleType]}
               </Text>
@@ -381,7 +381,7 @@ export default function DriverProfileTab(): React.JSX.Element {
               </Text>
             </View>
             <View className="flex-row justify-between">
-              <Text className="text-xs text-slate-400">Passenger Capacity</Text>
+              <Text className="text-xs text-slate-400">Seats</Text>
               <Text className="text-xs font-bold text-emerald-300">
                 {session.passengerCapacity} seats
               </Text>
@@ -394,29 +394,29 @@ export default function DriverProfileTab(): React.JSX.Element {
           <View className="flex-row items-center gap-2">
             <MapPin size={16} color="#38BDF8" />
             <Text className="text-xs font-extrabold uppercase tracking-wider text-slate-300">
-              Background Telemetry Permissions
+              Location Access
             </Text>
           </View>
 
           <View className="flex-row gap-2.5">
             <View className="flex-1 bg-oled-elevated border border-slate-800 rounded-2xl p-3">
-              <Text className="text-[11px] text-slate-400">Foreground GPS</Text>
+              <Text className="text-[11px] text-slate-400">App GPS</Text>
               <Text
                 className={`text-xs font-extrabold mt-1 ${
                   perms.foreground ? 'text-emerald-400' : 'text-amber-400'
                 }`}
               >
-                {perms.foreground ? 'Granted' : 'Needs Permission'}
+                {perms.foreground ? 'On' : 'Off'}
               </Text>
             </View>
             <View className="flex-1 bg-oled-elevated border border-slate-800 rounded-2xl p-3">
-              <Text className="text-[11px] text-slate-400">Background GPS</Text>
+              <Text className="text-[11px] text-slate-400">Always On</Text>
               <Text
                 className={`text-xs font-extrabold mt-1 ${
                   perms.background ? 'text-emerald-400' : 'text-amber-400'
                 }`}
               >
-                {perms.background ? 'Always On' : 'When In Use Only'}
+                {perms.background ? 'On' : 'Partial'}
               </Text>
             </View>
           </View>

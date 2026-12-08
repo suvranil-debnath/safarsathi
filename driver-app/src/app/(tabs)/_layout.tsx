@@ -65,7 +65,7 @@ export default function DriverTabsLayout(): React.JSX.Element {
       <Tabs.Screen
         name="profile"
         options={{
-          title: 'Operator',
+          title: 'Account',
           tabBarIcon: ({ color, size }) => (
             <ShieldCheck size={size - 2} color={color} strokeWidth={2.3} />
           ),

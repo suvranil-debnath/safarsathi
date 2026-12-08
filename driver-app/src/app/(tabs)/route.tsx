@@ -181,10 +181,10 @@ export default function DriverTripsTab(): React.JSX.Element {
           <View className="flex-row items-center justify-between gap-3">
             <View className="flex-1">
               <Text className="text-2xl font-extrabold text-white tracking-tight">
-                Trips & Timings
+                My Trips
               </Text>
               <Text className="text-xs text-slate-400 mt-1">
-                Each trip is defined by its timing, start stand, and end stand.
+                Tap a trip to edit its time or stops.
               </Text>
             </View>
 
@@ -280,7 +280,7 @@ export default function DriverTripsTab(): React.JSX.Element {
           >
             <Plus size={16} color="#38BDF8" strokeWidth={2.5} />
             <Text className="text-sm font-extrabold text-sky-300">
-              Add New Timing & Stops
+              Add New Trip
             </Text>
           </Pressable>
         </ScrollView>
@@ -311,7 +311,7 @@ export default function DriverTripsTab(): React.JSX.Element {
             >
               <ArrowLeft size={16} color="#E2E8F0" strokeWidth={2.3} />
               <Text className="text-xs font-bold text-slate-200">
-                All Trips
+                Back
               </Text>
             </Pressable>
 
@@ -330,7 +330,7 @@ export default function DriverTripsTab(): React.JSX.Element {
           <View className="bg-oled-surface border border-oled-border rounded-3xl p-5 gap-3.5">
             <View className="flex-row items-center justify-between">
               <Text className="text-xs font-extrabold uppercase tracking-wider text-sky-400">
-                Trip Timing (24h HH:MM)
+                Timing (24h)
               </Text>
               {tripDuration ? (
                 <View className="rounded-full bg-oled-elevated border border-slate-700 px-2.5 py-0.5">
@@ -384,7 +384,7 @@ export default function DriverTripsTab(): React.JSX.Element {
           <View className="bg-oled-surface border border-oled-border rounded-3xl p-5 gap-4">
             <View>
               <Text className="text-xs font-bold uppercase text-slate-300 mb-2">
-                Starting Stand
+                Start Stop
               </Text>
               <View className="flex-row items-center gap-3 bg-oled-elevated border border-slate-700 rounded-2xl px-3.5 min-h-[48px]">
                 <View className="w-3 h-3 rounded-full bg-emerald-500" />
@@ -400,7 +400,7 @@ export default function DriverTripsTab(): React.JSX.Element {
 
             <View>
               <Text className="text-xs font-bold uppercase text-slate-300 mb-2">
-                Intermediate Stops ({intermediateStops.length})
+                Middle Stops ({intermediateStops.length})
               </Text>
               <View className="gap-2.5">
                 {intermediateStops.map((stop, idx) => (
@@ -467,14 +467,14 @@ export default function DriverTripsTab(): React.JSX.Element {
               >
                 <Plus size={15} color="#38BDF8" strokeWidth={2.5} />
                 <Text className="text-xs font-bold text-sky-300">
-                  Add Intermediate Stop
+                  Add Stop
                 </Text>
               </Pressable>
             </View>
 
             <View>
               <Text className="text-xs font-bold uppercase text-slate-300 mb-2">
-                Ending Stand (Destination)
+                End Stop
               </Text>
               <View className="flex-row items-center gap-3 bg-oled-elevated border border-slate-700 rounded-2xl px-3.5 min-h-[48px]">
                 <MapPin size={15} color="#F59E0B" strokeWidth={2.4} />
@@ -490,7 +490,7 @@ export default function DriverTripsTab(): React.JSX.Element {
 
             <View>
               <Text className="text-xs font-bold uppercase text-slate-300 mb-2">
-                Route Label (Optional)
+                Route Name (Optional)
               </Text>
               <View className="flex-row items-center gap-3 bg-oled-elevated border border-slate-700 rounded-2xl px-3.5 min-h-[48px]">
                 <Navigation size={15} color="#38BDF8" />
@@ -519,8 +519,8 @@ export default function DriverTripsTab(): React.JSX.Element {
               {saveMutation.isPending
                 ? 'Saving Trip...'
                 : editingTripId
-                  ? 'Save Trip Changes'
-                  : 'Add Trip to List'}
+                  ? 'Save Changes'
+                  : 'Save Trip'}
             </Text>
           </Pressable>
 
@@ -536,7 +536,7 @@ export default function DriverTripsTab(): React.JSX.Element {
             >
               <Trash2 size={15} color="#FCA5A5" />
               <Text className="text-xs font-extrabold text-red-200">
-                Delete This Trip
+                Delete Trip
               </Text>
             </Pressable>
           ) : null}

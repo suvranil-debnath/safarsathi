@@ -1,5 +1,4 @@
 import {
-  Bus,
   GitFork,
   Landmark,
   Mail,
@@ -7,7 +6,7 @@ import {
   Radio,
   Store,
 } from 'lucide-react-native';
-import React, { memo, useEffect } from 'react';
+import React, { memo, useEffect, useState } from 'react';
 import { Text, View } from 'react-native';
 import Animated, {
   Easing,
@@ -18,17 +17,71 @@ import Animated, {
   withTiming,
 } from 'react-native-reanimated';
 
-import type { SignalPhase, StopNode } from '@/types/transit';
+import { VehicleTypeIcon } from '@/components/common/VehicleTypeBadge';
+import type { SignalPhase, StopNode, VehicleType } from '@/types/transit';
+import {
+  formatClock12h,
+  formatMinutes12h,
+  isValidTime24h,
+  time24hToMinutes,
+} from '@/utils/time';
 
 interface StraightLineTimelineProps {
   stops: StopNode[];
   progressPercentage: number;
   signalPhase: SignalPhase;
   routeCode: string;
+  etaMinutes?: number;
+  departureTime?: string;
+  arrivalTime?: string;
+  vehicleType?: VehicleType;
 }
 
-const RAIL_LEFT = 24;
-const VEHICLE_BADGE_HEIGHT = 38;
+const RAIL_LEFT = 22;
+const VEHICLE_BADGE_HEIGHT = 36;
+
+function resolveStopTimes(
+  stop: StopNode,
+  index: number,
+  totalStops: number,
+  progressPercentage: number,
+  etaMinutes: number,
+  anchorMs: number,
+  departureTime?: string,
+  arrivalTime?: string
+): { actualLabel: string; leavingLabel: string } {
+  if (stop.actualTime && stop.leavingTime) {
+    return {
+      actualLabel: stop.actualTime,
+      leavingLabel: stop.leavingTime,
+    };
+  }
+
+  const isLast = index === totalStops - 1;
+  const dwellMinutes = isLast ? 0 : stop.isMajor ? 2 : 1;
+
+  // Scheduled leaving time anchored to the driver's timetable when available
+  let leavingLabel = stop.leavingTime;
+  if (!leavingLabel && isValidTime24h(departureTime) && isValidTime24h(arrivalTime)) {
+    const depMins = time24hToMinutes(departureTime);
+    let arrMins = time24hToMinutes(arrivalTime);
+    if (arrMins <= depMins) arrMins += 24 * 60;
+    const stopSchedMins =
+      depMins + (stop.positionPercent / 100) * (arrMins - depMins) + dwellMinutes;
+    leavingLabel = formatMinutes12h(stopSchedMins);
+  }
+
+  const remainingFraction = Math.max(0.1, (100 - progressPercentage) / 100);
+  const totalMinutes = Math.max(20, Math.round(etaMinutes / remainingFraction));
+  const tripStartMs = anchorMs - (progressPercentage / 100) * totalMinutes * 60_000;
+  const actualMs =
+    tripStartMs + (stop.positionPercent / 100) * totalMinutes * 60_000;
+
+  return {
+    actualLabel: stop.actualTime ?? formatClock12h(actualMs),
+    leavingLabel: leavingLabel ?? formatClock12h(actualMs + dwellMinutes * 60_000),
+  };
+}
 
 function SubStopLandmarkIcon({
   landmarkType,
@@ -58,8 +111,13 @@ export const StraightLineTimeline = memo(function StraightLineTimeline({
   progressPercentage,
   signalPhase,
   routeCode,
+  etaMinutes = 18,
+  departureTime,
+  arrivalTime,
+  vehicleType = 'bus',
 }: StraightLineTimelineProps) {
-  const trackHeight = Math.max(540, stops.length * 66);
+  const [anchorMs] = useState(() => Date.now());
+  const trackHeight = Math.max(580, stops.length * 74);
   const clampedProgress = Math.max(0, Math.min(100, progressPercentage));
   const progressRatio = useSharedValue(clampedProgress / 100);
   const pulseScale = useSharedValue(1);
@@ -122,20 +180,12 @@ export const StraightLineTimeline = memo(function StraightLineTimeline({
         : '#059669';
 
   return (
-    <View className="bg-white rounded-3xl border border-slate-200/90 p-5 shadow-sm">
-      <View className="flex-row items-center justify-between mb-5 pb-3 border-b border-slate-100">
-        <View className="flex-row items-center gap-2">
-          <View className="w-2.5 h-2.5 rounded-full bg-emerald-600" />
-          <Text className="text-xs font-extrabold uppercase tracking-wider text-slate-600">
-            Route Corridor · {routeCode}
-          </Text>
-        </View>
-
-        <View className="bg-slate-900 rounded-full px-3 py-1">
-          <Text className="text-xs font-extrabold text-white">
-            {Math.round(clampedProgress)}% Done
-          </Text>
-        </View>
+    <View className="bg-white rounded-3xl border border-slate-200 p-5">
+      <View className="flex-row items-center gap-2 mb-4 pb-3 border-b border-slate-100">
+        <View className="w-2.5 h-2.5 rounded-full bg-emerald-600" />
+        <Text className="text-xs font-extrabold uppercase tracking-wider text-slate-600">
+          Route · {routeCode}
+        </Text>
       </View>
 
       <View style={{ height: trackHeight + 32, position: 'relative' }}>
@@ -168,9 +218,20 @@ export const StraightLineTimeline = memo(function StraightLineTimeline({
         />
 
         {/* Stop Nodes */}
-        {stops.map((stop) => {
+        {stops.map((stop, index) => {
           const topOffset = 16 + (stop.positionPercent / 100) * trackHeight;
           const isPassed = clampedProgress >= stop.positionPercent;
+          const isLast = index === stops.length - 1;
+          const { actualLabel, leavingLabel } = resolveStopTimes(
+            stop,
+            index,
+            stops.length,
+            clampedProgress,
+            etaMinutes,
+            anchorMs,
+            departureTime,
+            arrivalTime
+          );
 
           return (
             <View
@@ -179,7 +240,7 @@ export const StraightLineTimeline = memo(function StraightLineTimeline({
                 position: 'absolute',
                 left: 0,
                 right: 0,
-                top: topOffset - (stop.isMajor ? 14 : 11),
+                top: topOffset - (stop.isMajor ? 18 : 16),
                 flexDirection: 'row',
                 alignItems: 'center',
               }}
@@ -228,7 +289,7 @@ export const StraightLineTimeline = memo(function StraightLineTimeline({
                 )}
               </View>
 
-              {/* Stop Label & Landmark Pill */}
+              {/* Stop Name + Actual & Leaving Times */}
               <View
                 className={`flex-1 flex-row items-center justify-between pl-1.5 pr-1 ${
                   stop.isMajor ? 'py-1' : 'py-0.5'
@@ -248,45 +309,40 @@ export const StraightLineTimeline = memo(function StraightLineTimeline({
                     />
                   )}
 
-                  <Text
-                    numberOfLines={1}
-                    className={
-                      stop.isMajor
-                        ? `text-[15px] font-extrabold ${
-                            isPassed ? 'text-slate-900' : 'text-slate-800'
-                          }`
-                        : `text-xs font-semibold ${
-                            isPassed ? 'text-teal-900' : 'text-slate-500'
-                          }`
-                    }
-                  >
-                    {stop.name}
-                  </Text>
+                  <View className="flex-1">
+                    <Text
+                      numberOfLines={1}
+                      className={
+                        stop.isMajor
+                          ? `text-[15px] font-extrabold ${
+                              isPassed ? 'text-slate-900' : 'text-slate-800'
+                            }`
+                          : `text-xs font-semibold ${
+                              isPassed ? 'text-teal-900' : 'text-slate-600'
+                            }`
+                      }
+                    >
+                      {stop.name}
+                    </Text>
 
-                  {!stop.isMajor && stop.landmarkType ? (
-                    <View className="bg-slate-100 border border-slate-200/80 rounded-md px-1.5 py-0.5">
-                      <Text className="text-[10px] font-semibold text-slate-500">
+                    {!stop.isMajor && stop.landmarkType ? (
+                      <Text className="text-[10px] font-medium text-slate-400">
                         {stop.landmarkType}
                       </Text>
-                    </View>
-                  ) : null}
+                    ) : null}
+                  </View>
                 </View>
 
-                <View
-                  className={
-                    stop.isMajor
-                      ? 'bg-slate-100 rounded-lg px-2 py-0.5'
-                      : 'px-1'
-                  }
-                >
+                <View className="items-end pl-1">
                   <Text
-                    className={
-                      stop.isMajor
-                        ? 'text-xs font-extrabold text-slate-800'
-                        : 'text-[10px] font-semibold text-slate-400'
-                    }
+                    className={`text-[11px] font-extrabold ${
+                      isPassed ? 'text-emerald-700' : 'text-transit-navy'
+                    }`}
                   >
-                    {stop.positionPercent}%
+                    Actual {actualLabel}
+                  </Text>
+                  <Text className="text-[10px] font-semibold text-slate-500 mt-0.5">
+                    {isLast ? `End ${leavingLabel}` : `Leaves ${leavingLabel}`}
                   </Text>
                 </View>
               </View>
@@ -341,9 +397,9 @@ export const StraightLineTimeline = memo(function StraightLineTimeline({
             }}
           >
             {signalPhase === 'handover' ? (
-              <Radio size={17} color="#FFFFFF" strokeWidth={2.5} />
+              <Radio size={16} color="#FFFFFF" strokeWidth={2.5} />
             ) : (
-              <Bus size={17} color="#FFFFFF" strokeWidth={2.5} />
+              <VehicleTypeIcon type={vehicleType} size={16} color="#FFFFFF" />
             )}
           </View>
         </Animated.View>

@@ -3,7 +3,6 @@ export type VehicleType =
   | 'minibus'
   | 'auto'
   | 'magic_van'
-  | 'toto'
   | 'ferry';
 
 export type SignalPhase = 'live' | 'dead_reckoning' | 'handover' | 'offline';
@@ -15,6 +14,8 @@ export interface StopNode {
   isMajor: boolean;
   positionPercent: number;
   etaMinutes?: number;
+  actualTime?: string;
+  leavingTime?: string;
 }
 
 export interface ActiveVehicle {
@@ -22,6 +23,9 @@ export interface ActiveVehicle {
   routeCode: string;
   vehicleNumber: string;
   vehicleType: VehicleType;
+  passengerCapacity?: number;
+  departureTime?: string;
+  arrivalTime?: string;
   origin: string;
   destination: string;
   progressPercentage: number;

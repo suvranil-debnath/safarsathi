@@ -8,6 +8,11 @@ import Animated, {
   withTiming,
 } from 'react-native-reanimated';
 
+import {
+  formatMinutes12h,
+  isValidTime24h,
+  toMinutes,
+} from '@/services/driverAuthService';
 import type { VehicleType } from '@/types/driver';
 
 interface DriverRouteProgressProps {
@@ -15,6 +20,8 @@ interface DriverRouteProgressProps {
   startStop: string;
   intermediateStops: string[];
   dropoffStop: string;
+  departureTime?: string;
+  arrivalTime?: string;
   progressPercent: number;
   vehicleType: VehicleType;
 }
@@ -38,25 +45,52 @@ function MarkerIcon({ type }: { type: VehicleType }) {
   }
 }
 
+function resolveStopTimes(
+  stopIndex: number,
+  totalStops: number,
+  departureTime?: string,
+  arrivalTime?: string
+): { actualLabel: string; leavingLabel: string } | null {
+  if (!isValidTime24h(departureTime) || !isValidTime24h(arrivalTime)) {
+    return null;
+  }
+
+  const depMins = toMinutes(departureTime);
+  let arrMins = toMinutes(arrivalTime);
+  if (arrMins <= depMins) arrMins += 24 * 60;
+
+  const pct = stopIndex / Math.max(1, totalStops - 1);
+  const reachMins = depMins + pct * (arrMins - depMins);
+  const isLast = stopIndex === totalStops - 1;
+  const dwellMins = isLast ? 0 : stopIndex === 0 ? 0 : 1;
+
+  return {
+    actualLabel: formatMinutes12h(reachMins),
+    leavingLabel: formatMinutes12h(reachMins + dwellMins),
+  };
+}
+
 export const DriverRouteProgress = memo(function DriverRouteProgress({
   routeLabel,
   startStop,
   intermediateStops,
   dropoffStop,
+  departureTime,
+  arrivalTime,
   progressPercent,
   vehicleType,
 }: DriverRouteProgressProps) {
   const allStops = [
-    { name: startStop, isMajor: true, roleLabel: 'Origin' },
+    { name: startStop, isMajor: true, roleLabel: 'Start' },
     ...intermediateStops.map((s, idx) => ({
       name: s,
       isMajor: false,
       roleLabel: `Stop ${idx + 1}`,
     })),
-    { name: dropoffStop, isMajor: true, roleLabel: 'Destination' },
+    { name: dropoffStop, isMajor: true, roleLabel: 'End' },
   ];
 
-  const trackHeight = Math.max(260, allStops.length * 58);
+  const trackHeight = Math.max(280, allStops.length * 70);
   const clamped = Math.max(0, Math.min(100, progressPercent));
   const ratio = useSharedValue(clamped / 100);
 
@@ -77,18 +111,11 @@ export const DriverRouteProgress = memo(function DriverRouteProgress({
 
   return (
     <View className="bg-oled-surface border border-oled-border rounded-3xl p-5">
-      <View className="flex-row items-center justify-between mb-4 pb-3 border-b border-slate-800">
-        <View className="flex-row items-center gap-2">
-          <View className="w-2.5 h-2.5 rounded-full bg-emerald-500" />
-          <Text className="text-xs font-extrabold uppercase tracking-wider text-slate-300">
-            Route Progress · {routeLabel}
-          </Text>
-        </View>
-        <View className="rounded-full bg-emerald-950/80 border border-emerald-700/60 px-2.5 py-0.5">
-          <Text className="text-xs font-extrabold text-emerald-300">
-            {Math.round(clamped)}%
-          </Text>
-        </View>
+      <View className="flex-row items-center gap-2 mb-4 pb-3 border-b border-slate-800">
+        <View className="w-2.5 h-2.5 rounded-full bg-emerald-500" />
+        <Text className="text-xs font-extrabold uppercase tracking-wider text-slate-300">
+          Route · {routeLabel}
+        </Text>
       </View>
 
       <View style={{ height: trackHeight + 24, position: 'relative' }}>
@@ -126,6 +153,12 @@ export const DriverRouteProgress = memo(function DriverRouteProgress({
           const topOffset = 12 + (pct / 100) * trackHeight;
           const isPassed = clamped >= pct;
           const isDestination = idx === allStops.length - 1;
+          const stopTimes = resolveStopTimes(
+            idx,
+            allStops.length,
+            departureTime,
+            arrivalTime
+          );
 
           return (
             <View
@@ -134,7 +167,7 @@ export const DriverRouteProgress = memo(function DriverRouteProgress({
                 position: 'absolute',
                 left: 0,
                 right: 0,
-                top: topOffset - (stop.isMajor ? 12 : 9),
+                top: topOffset - (stop.isMajor ? 16 : 14),
                 flexDirection: 'row',
                 alignItems: 'center',
               }}
@@ -204,9 +237,26 @@ export const DriverRouteProgress = memo(function DriverRouteProgress({
                   </Text>
                 </View>
 
-                <Text className="text-[11px] font-bold text-slate-500">
-                  {stop.roleLabel}
-                </Text>
+                {stopTimes ? (
+                  <View className="items-end">
+                    <Text
+                      className={`text-[11px] font-extrabold ${
+                        isPassed ? 'text-emerald-300' : 'text-slate-200'
+                      }`}
+                    >
+                      Actual {stopTimes.actualLabel}
+                    </Text>
+                    <Text className="text-[10px] font-semibold text-slate-400 mt-0.5">
+                      {isDestination
+                        ? `End ${stopTimes.leavingLabel}`
+                        : `Leaves ${stopTimes.leavingLabel}`}
+                    </Text>
+                  </View>
+                ) : (
+                  <Text className="text-[11px] font-bold text-slate-500">
+                    {stop.roleLabel}
+                  </Text>
+                )}
               </View>
             </View>
           );

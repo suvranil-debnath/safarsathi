@@ -5,7 +5,7 @@ import { PASSENGER_CONFIG } from '@/constants/config';
 import { MOCK_ACTIVE_VEHICLES } from '@/constants/mockRoutes';
 import { usePassenger } from '@/context/PassengerContext';
 import { getPassengerSocket, reportGhostVehicle } from '@/services/socketClient';
-import type { ActiveVehicle, SignalPhase } from '@/types/transit';
+import type { ActiveVehicle, SignalPhase, StopNode } from '@/types/transit';
 
 interface VehicleProgressEvent {
   vehicleId: string;
@@ -16,6 +16,10 @@ interface VehicleProgressEvent {
   lastPingSecondsAgo?: number;
   activeEmitterSource?: 'driver' | 'passenger_handover';
   passengerContributors?: number;
+  departureTime?: string;
+  arrivalTime?: string;
+  passengerCapacity?: number;
+  stops?: StopNode[];
 }
 
 async function fetchVehicleDetails(
@@ -83,6 +87,10 @@ export function useVehicleLiveProgress(vehicleId: string) {
             activeEmitterSource: event.activeEmitterSource ?? prev.activeEmitterSource,
             passengerContributors:
               event.passengerContributors ?? prev.passengerContributors,
+            departureTime: event.departureTime ?? prev.departureTime,
+            arrivalTime: event.arrivalTime ?? prev.arrivalTime,
+            passengerCapacity: event.passengerCapacity ?? prev.passengerCapacity,
+            stops: event.stops ?? prev.stops,
           };
         }
       );

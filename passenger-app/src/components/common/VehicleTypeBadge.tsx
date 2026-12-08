@@ -1,4 +1,4 @@
-import { Bus, CarFront, Ship, Truck, Zap } from 'lucide-react-native';
+import { Bus, CarFront, Ship, Truck } from 'lucide-react-native';
 import React, { memo } from 'react';
 import { Text, View } from 'react-native';
 
@@ -37,12 +37,6 @@ const TYPE_THEMES: Record<
     text: 'text-amber-900',
     iconColor: '#B45309',
   },
-  toto: {
-    bg: 'bg-cyan-50',
-    border: 'border-cyan-200',
-    text: 'text-cyan-900',
-    iconColor: '#0E7490',
-  },
   ferry: {
     bg: 'bg-sky-50',
     border: 'border-sky-200',
@@ -51,33 +45,41 @@ const TYPE_THEMES: Record<
   },
 };
 
+interface VehicleTypeIconProps {
+  type: VehicleType;
+  size?: number;
+  color?: string;
+}
+
+export function VehicleTypeIcon({
+  type,
+  size = 14,
+  color,
+}: VehicleTypeIconProps): React.JSX.Element {
+  const iconColor = color ?? TYPE_THEMES[type].iconColor;
+  switch (type) {
+    case 'bus':
+    case 'minibus':
+      return <Bus size={size} color={iconColor} strokeWidth={2.3} />;
+    case 'auto':
+      return <CarFront size={size} color={iconColor} strokeWidth={2.3} />;
+    case 'magic_van':
+      return <Truck size={size} color={iconColor} strokeWidth={2.3} />;
+    case 'ferry':
+      return <Ship size={size} color={iconColor} strokeWidth={2.3} />;
+  }
+}
+
 export const VehicleTypeBadge = memo(function VehicleTypeBadge({
   type,
 }: VehicleTypeBadgeProps) {
   const theme = TYPE_THEMES[type];
-  const size = 14;
-
-  const renderIcon = () => {
-    switch (type) {
-      case 'bus':
-      case 'minibus':
-        return <Bus size={size} color={theme.iconColor} strokeWidth={2.3} />;
-      case 'auto':
-        return <CarFront size={size} color={theme.iconColor} strokeWidth={2.3} />;
-      case 'magic_van':
-        return <Truck size={size} color={theme.iconColor} strokeWidth={2.3} />;
-      case 'toto':
-        return <Zap size={size} color={theme.iconColor} strokeWidth={2.3} />;
-      case 'ferry':
-        return <Ship size={size} color={theme.iconColor} strokeWidth={2.3} />;
-    }
-  };
 
   return (
     <View
       className={`flex-row items-center gap-1.5 rounded-full px-2.5 py-1 border ${theme.bg} ${theme.border}`}
     >
-      {renderIcon()}
+      <VehicleTypeIcon type={type} size={14} color={theme.iconColor} />
       <Text className={`text-xs font-bold ${theme.text}`}>
         {VEHICLE_TYPE_LABELS[type]}
       </Text>

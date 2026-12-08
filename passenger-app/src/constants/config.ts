@@ -1,3 +1,5 @@
+import type { VehicleType } from '@/types/transit';
+
 export const PASSENGER_CONFIG = {
   API_BASE_URL:
     process.env.EXPO_PUBLIC_API_URL ?? 'https://api.safarsathi.example.com',
@@ -14,14 +16,10 @@ export const STORAGE_KEYS = {
   FALLBACK_VEHICLE_ID: '@safarsathi:fallback_vehicle_id',
 } as const;
 
-export const VEHICLE_TYPE_LABELS: Record<
-  'bus' | 'minibus' | 'auto' | 'magic_van' | 'toto' | 'ferry',
-  string
-> = {
+export const VEHICLE_TYPE_LABELS: Record<VehicleType, string> = {
   bus: 'City Bus',
   minibus: 'Minibus',
   auto: 'Shared Auto',
   magic_van: 'Magic Van',
-  toto: 'E-Rickshaw (Toto)',
   ferry: 'River Ferry',
 };

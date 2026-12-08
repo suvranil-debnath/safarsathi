@@ -84,16 +84,16 @@ export const DriverLoginForm = memo(function DriverLoginForm({
                   SafarSathi Driver
                 </Text>
                 <Text className="text-xs font-semibold text-emerald-400 mt-0.5">
-                  Authorized Operator Login
+                  Driver Login
                 </Text>
               </View>
             </View>
 
             <Text className="text-3xl font-extrabold text-white tracking-tight">
-              Welcome back
+              Sign in
             </Text>
             <Text className="text-sm text-slate-400 mt-1.5 leading-5">
-              Sign in with your registered phone number and password to start passive route tracking.
+              Enter your mobile number and password.
             </Text>
 
             {errorBanner ? (
@@ -108,7 +108,7 @@ export const DriverLoginForm = memo(function DriverLoginForm({
             <View className="mt-6 bg-oled-surface rounded-3xl border border-oled-border p-5 gap-5">
               <View>
                 <Text className="text-xs font-bold uppercase tracking-wider text-slate-300 mb-2">
-                  Phone Number
+                  Mobile Number
                 </Text>
                 <View className="flex-row items-center gap-3 bg-oled-elevated border border-slate-700 rounded-2xl px-3.5 min-h-[54px]">
                   <View className="w-9 h-9 rounded-xl bg-emerald-500/15 items-center justify-center">
@@ -125,9 +125,9 @@ export const DriverLoginForm = memo(function DriverLoginForm({
                     }}
                     keyboardType="phone-pad"
                     maxLength={14}
-                    placeholder="98765 43210"
+                    placeholder="10-digit number"
                     placeholderTextColor="#64748B"
-                    accessibilityLabel="Registered Phone Number"
+                    accessibilityLabel="Registered Mobile Number"
                     className="flex-1 text-base font-bold text-white py-2.5"
                   />
                 </View>
@@ -150,7 +150,7 @@ export const DriverLoginForm = memo(function DriverLoginForm({
                     secureTextEntry={!showPassword}
                     autoCapitalize="none"
                     autoCorrect={false}
-                    placeholder="Enter your password"
+                    placeholder="Enter password"
                     placeholderTextColor="#64748B"
                     accessibilityLabel="Password"
                     className="flex-1 text-base font-bold text-white py-2.5"
@@ -185,8 +185,8 @@ export const DriverLoginForm = memo(function DriverLoginForm({
                 )}
                 <Text className="text-base font-extrabold text-white">
                   {loginMutation.isPending
-                    ? 'Verifying Credentials...'
-                    : 'Sign In & Activate'}
+                    ? 'Signing in...'
+                    : 'Sign In'}
                 </Text>
               </Pressable>
             </View>
@@ -200,10 +200,10 @@ export const DriverLoginForm = memo(function DriverLoginForm({
               </View>
               <View className="flex-1">
                 <Text className="text-sm font-extrabold text-white">
-                  New to SafarSathi Driver?
+                  New driver?
                 </Text>
                 <Text className="text-xs text-slate-400 mt-0.5">
-                  Register with your phone, Driving License & vehicle route.
+                  Register with your license and vehicle details.
                 </Text>
               </View>
             </View>
@@ -215,7 +215,7 @@ export const DriverLoginForm = memo(function DriverLoginForm({
               className="min-h-[48px] rounded-2xl bg-oled-elevated border border-slate-700 active:bg-slate-800 flex-row items-center justify-center gap-2"
             >
               <Text className="text-sm font-extrabold text-emerald-400">
-                New Driver? Register Now
+                Register Now
               </Text>
               <ArrowRight size={16} color="#34D399" strokeWidth={2.5} />
             </Pressable>
