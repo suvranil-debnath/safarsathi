@@ -2,7 +2,7 @@ import type { FastifyInstance } from 'fastify';
 import { z } from 'zod';
 
 import { apiRateLimiter, checkRateLimit } from '../../../lib/redis.ts';
-import { generateAnywhereStops } from './anywhereStop.service.ts';
+import { generateAnywhereStopsLive } from './anywhereStop.service.ts';
 import { getActiveVehicleById, searchActiveVehicles } from './routes.service.ts';
 
 const searchQuerySchema = z.object({
@@ -66,7 +66,7 @@ export async function registerRouteDomainRoutes(app: FastifyInstance): Promise<v
       });
     }
 
-    const result = generateAnywhereStops(parsed.data);
+    const result = await generateAnywhereStopsLive(parsed.data);
     return reply.code(200).send(result);
   });
 }

@@ -106,6 +106,11 @@ export default function DriverProfileTab(): React.JSX.Element {
       setSavedBanner(true);
       setTimeout(() => setSavedBanner(false), 3000);
     },
+    onError: (err) => {
+      setErrorMsg(
+        err instanceof Error ? err.message : 'Failed to update vehicle in database.'
+      );
+    },
   });
 
   const handleSaveVehicle = useCallback(() => {

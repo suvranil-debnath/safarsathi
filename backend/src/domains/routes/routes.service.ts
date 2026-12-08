@@ -2,7 +2,7 @@ import type { TripStatus, VehicleType } from '@prisma/client';
 
 import { prisma } from '../../lib/prisma.ts';
 import { getCachedTripState } from '../telemetry/telemetry.redis.ts';
-import { generateAnywhereStops } from './anywhereStop.service.ts';
+import { generateAnywhereStopsLive } from './anywhereStop.service.ts';
 
 export interface ActiveVehicleResponse {
   id: string;
@@ -111,7 +111,7 @@ export async function createRouteWithStopsAndTrip(params: {
   arrivalTime: string;
   status?: TripStatus;
 }) {
-  const generated = generateAnywhereStops({
+  const generated = await generateAnywhereStopsLive({
     startName: params.startStop,
     endName: params.dropoffStop,
     intermediateStops: params.intermediateStops,

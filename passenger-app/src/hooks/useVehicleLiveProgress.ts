@@ -28,7 +28,7 @@ async function fetchVehicleDetails(
 ): Promise<ActiveVehicle | null> {
   try {
     const controller = new AbortController();
-    const timeoutId = setTimeout(() => controller.abort(), 1800);
+    const timeoutId = setTimeout(() => controller.abort(), 8000);
     const response = await fetch(
       `${PASSENGER_CONFIG.API_BASE_URL}/api/vehicles/${vehicleId}`,
       {

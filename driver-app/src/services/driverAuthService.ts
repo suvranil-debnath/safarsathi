@@ -480,7 +480,13 @@ export async function getStoredDriverSession(): Promise<DriverSession | null> {
   if (!raw) return null;
   try {
     const parsed = JSON.parse(raw) as DriverSession;
-    if (!parsed.authToken || parsed.authorizationStatus !== 'verified') {
+    if (
+      !parsed.authToken ||
+      parsed.authorizationStatus !== 'verified' ||
+      parsed.isDemoSession ||
+      parsed.authToken.startsWith('demo-')
+    ) {
+      await clearDriverSession();
       return null;
     }
     const { trips, activeTripId, activeTrip } = normalizeTripsAndActive(parsed);
@@ -512,26 +518,20 @@ function getExpectedVehicleClass(type: VehicleType): string {
   }
 }
 
-interface StoredLocalAccount {
-  phoneNumber: string;
-  passwordHash: string;
-  profile: Omit<DriverSession, 'authToken' | 'verifiedAt' | 'isDemoSession'>;
-}
-
-async function hashPassword(password: string): Promise<string> {
-  return Crypto.digestStringAsync(Crypto.CryptoDigestAlgorithm.SHA256, password);
-}
-
 async function syncSessionPatchToServer<T = Record<string, unknown>>(
   session: DriverSession,
   endpoint: '/api/driver/trips' | '/api/driver/vehicle',
   body: Record<string, unknown>
-): Promise<T | null> {
-  if (session.isDemoSession) return null;
+): Promise<T> {
+  if (session.isDemoSession || session.authToken.startsWith('demo-')) {
+    throw new Error('Offline session expired. Sign out and sign in again.');
+  }
+
+  let response: Response;
   try {
     const controller = new AbortController();
-    const timeoutId = setTimeout(() => controller.abort(), 3000);
-    const response = await fetch(`${DRIVER_CONFIG.API_BASE_URL}${endpoint}`, {
+    const timeoutId = setTimeout(() => controller.abort(), 20_000);
+    response = await fetch(`${DRIVER_CONFIG.API_BASE_URL}${endpoint}`, {
       method: 'PUT',
       signal: controller.signal,
       headers: {
@@ -542,29 +542,24 @@ async function syncSessionPatchToServer<T = Record<string, unknown>>(
       body: JSON.stringify(body),
     });
     clearTimeout(timeoutId);
-    if (response.ok) {
-      return (await response.json()) as T;
-    }
   } catch {
-    // Offline or preview environments keep local updates queued safely
+    throw new Error(
+      `Database or server is not responding (${DRIVER_CONFIG.API_BASE_URL}). Please check your connection.`
+    );
   }
-  return null;
+
+  if (!response.ok) {
+    const errBody = (await response.json().catch(() => ({}))) as { message?: string };
+    throw new Error(
+      errBody.message ?? `Server error (HTTP ${response.status}). Changes were not saved.`
+    );
+  }
+
+  return (await response.json()) as T;
 }
 
-async function persistSessionAndLocalAccount(session: DriverSession): Promise<void> {
+async function persistSession(session: DriverSession): Promise<void> {
   await writeSecureItem(STORAGE_KEYS.DRIVER_SESSION, JSON.stringify(session));
-
-  const rawAccount = await readSecureItem(STORAGE_KEYS.LOCAL_ACCOUNT);
-  if (!rawAccount) return;
-
-  try {
-    const localAccount = JSON.parse(rawAccount) as StoredLocalAccount;
-    const { authToken: _t, verifiedAt: _v, isDemoSession: _d, ...profile } = session;
-    localAccount.profile = profile;
-    await writeSecureItem(STORAGE_KEYS.LOCAL_ACCOUNT, JSON.stringify(localAccount));
-  } catch {
-    // Ignore malformed cache
-  }
 }
 
 export async function loginDriverWithPhone(
@@ -579,11 +574,12 @@ export async function loginDriverWithPhone(
   const deviceUuid = await getOrCreateDriverDeviceUuid();
   const normalizedPhone = normalizePhoneNumber(input.phoneNumber);
 
+  let response: Response;
   try {
     const controller = new AbortController();
-    const timeoutId = setTimeout(() => controller.abort(), 3000);
+    const timeoutId = setTimeout(() => controller.abort(), 12_000);
 
-    const response = await fetch(`${DRIVER_CONFIG.API_BASE_URL}/api/driver/login`, {
+    response = await fetch(`${DRIVER_CONFIG.API_BASE_URL}/api/driver/login`, {
       method: 'POST',
       signal: controller.signal,
       headers: {
@@ -596,76 +592,39 @@ export async function loginDriverWithPhone(
       }),
     });
     clearTimeout(timeoutId);
-
-    if (response.status === 401 || response.status === 403 || response.status === 404) {
-      const errBody = (await response.json().catch(() => ({}))) as { message?: string };
-      throw new Error(
-        errBody.message ??
-          'Authorization denied: Incorrect phone number/password or unverified driver account.'
-      );
-    }
-
-    if (response.ok) {
-      const data = (await response.json()) as DriverSession;
-      const { trips, activeTripId, activeTrip } = normalizeTripsAndActive(data);
-      const session: DriverSession = {
-        ...data,
-        deviceUuid,
-        phoneNumber: data.phoneNumber ?? normalizedPhone,
-        routeLabel: activeTrip.routeLabel,
-        startStop: activeTrip.startStop,
-        intermediateStops: activeTrip.intermediateStops,
-        dropoffStop: activeTrip.dropoffStop,
-        trips,
-        activeTripId,
-        authorizationStatus: 'verified',
-        isDemoSession: false,
-      };
-      await writeSecureItem(STORAGE_KEYS.DRIVER_SESSION, JSON.stringify(session));
-      return session;
-    }
-  } catch (err) {
-    if (err instanceof Error && err.message.startsWith('Authorization denied')) {
-      throw err;
-    }
-  }
-
-  const rawAccount = await readSecureItem(STORAGE_KEYS.LOCAL_ACCOUNT);
-  if (!rawAccount) {
+  } catch {
     throw new Error(
-      'Account not found on this device. Tap "New Driver? Register Now" below to verify your license.'
+      `Cannot connect to server (${DRIVER_CONFIG.API_BASE_URL}). Make sure the backend and database are running.`
     );
   }
 
-  const localAccount = JSON.parse(rawAccount) as StoredLocalAccount;
-  const enteredHash = await hashPassword(input.password);
-
-  if (
-    localAccount.phoneNumber !== normalizedPhone ||
-    localAccount.passwordHash !== enteredHash
-  ) {
-    throw new Error('Authorization denied: Phone number or password does not match.');
+  if (!response.ok) {
+    const errBody = (await response.json().catch(() => ({}))) as { message?: string };
+    throw new Error(
+      errBody.message ??
+        (response.status >= 500
+          ? 'Database or server error while signing in. Please try again.'
+          : 'Incorrect phone number/password or unverified driver account.')
+    );
   }
 
-  const { trips, activeTripId, activeTrip } = normalizeTripsAndActive(
-    localAccount.profile
-  );
-
-  const restoredSession: DriverSession = {
-    ...localAccount.profile,
+  const data = (await response.json()) as DriverSession;
+  const { trips, activeTripId, activeTrip } = normalizeTripsAndActive(data);
+  const session: DriverSession = {
+    ...data,
+    deviceUuid,
+    phoneNumber: data.phoneNumber ?? normalizedPhone,
     routeLabel: activeTrip.routeLabel,
     startStop: activeTrip.startStop,
     intermediateStops: activeTrip.intermediateStops,
     dropoffStop: activeTrip.dropoffStop,
     trips,
     activeTripId,
-    authToken: `demo-drv-${Crypto.randomUUID()}`,
-    verifiedAt: new Date().toISOString(),
-    isDemoSession: true,
+    authorizationStatus: 'verified',
+    isDemoSession: false,
   };
-
-  await writeSecureItem(STORAGE_KEYS.DRIVER_SESSION, JSON.stringify(restoredSession));
-  return restoredSession;
+  await writeSecureItem(STORAGE_KEYS.DRIVER_SESSION, JSON.stringify(session));
+  return session;
 }
 
 export async function registerDriver(
@@ -695,11 +654,12 @@ export async function registerDriver(
 
   const primaryTrip = trips[0];
 
+  let response: Response;
   try {
     const controller = new AbortController();
-    const timeoutId = setTimeout(() => controller.abort(), 3000);
+    const timeoutId = setTimeout(() => controller.abort(), 20_000);
 
-    const response = await fetch(`${DRIVER_CONFIG.API_BASE_URL}/api/driver/register`, {
+    response = await fetch(`${DRIVER_CONFIG.API_BASE_URL}/api/driver/register`, {
       method: 'POST',
       signal: controller.signal,
       headers: {
@@ -719,65 +679,35 @@ export async function registerDriver(
       }),
     });
     clearTimeout(timeoutId);
-
-    if (
-      response.status === 401 ||
-      response.status === 403 ||
-      response.status === 422 ||
-      response.status === 409
-    ) {
-      const errBody = (await response.json().catch(() => ({}))) as { message?: string };
-      throw new Error(
-        errBody.message ??
-          'Authorization denied: Driving License or phone number could not be registered.'
-      );
-    }
-
-    if (response.ok) {
-      const data = (await response.json()) as {
-        authToken: string;
-        driverId: string;
-        authorizedVehicleClass?: string;
-        trips?: DriverTrip[];
-        activeTripId?: string;
-      };
-      const serverTrips =
-        Array.isArray(data.trips) && data.trips.length > 0 ? data.trips : trips;
-      const serverPrimary = serverTrips[0] ?? primaryTrip;
-      const session: DriverSession = {
-        authToken: data.authToken,
-        driverId: data.driverId,
-        deviceUuid,
-        phoneNumber: normalizedPhone,
-        dlNumber: normalizedDl,
-        dob: input.dob.trim(),
-        vehicleNumber: normalizedVehicle,
-        vehicleType: input.vehicleType,
-        passengerCapacity: input.passengerCapacity,
-        routeLabel: serverPrimary.routeLabel,
-        startStop: serverPrimary.startStop,
-        intermediateStops: serverPrimary.intermediateStops,
-        dropoffStop: serverPrimary.dropoffStop,
-        trips: serverTrips,
-        activeTripId: data.activeTripId ?? serverPrimary.id,
-        authorizationStatus: 'verified',
-        authorizedVehicleClass:
-          data.authorizedVehicleClass ?? getExpectedVehicleClass(input.vehicleType),
-        verifiedAt: new Date().toISOString(),
-        isDemoSession: false,
-      };
-      await writeSecureItem(STORAGE_KEYS.DRIVER_SESSION, JSON.stringify(session));
-      return session;
-    }
-  } catch (err) {
-    if (err instanceof Error && err.message.startsWith('Authorization denied')) {
-      throw err;
-    }
+  } catch {
+    throw new Error(
+      `Cannot connect to server (${DRIVER_CONFIG.API_BASE_URL}). Make sure the backend and database are running.`
+    );
   }
 
-  const passwordHash = await hashPassword(input.password);
-  const profile: Omit<DriverSession, 'authToken' | 'verifiedAt' | 'isDemoSession'> = {
-    driverId: `drv-${normalizedDl.slice(-6)}`,
+  if (!response.ok) {
+    const errBody = (await response.json().catch(() => ({}))) as { message?: string };
+    throw new Error(
+      errBody.message ??
+        (response.status >= 500
+          ? 'Database or server error during registration. Please try again.'
+          : 'Registration failed. Check your mobile, license, and vehicle details.')
+    );
+  }
+
+  const data = (await response.json()) as {
+    authToken: string;
+    driverId: string;
+    authorizedVehicleClass?: string;
+    trips?: DriverTrip[];
+    activeTripId?: string;
+  };
+  const serverTrips =
+    Array.isArray(data.trips) && data.trips.length > 0 ? data.trips : trips;
+  const serverPrimary = serverTrips[0] ?? primaryTrip;
+  const session: DriverSession = {
+    authToken: data.authToken,
+    driverId: data.driverId,
     deviceUuid,
     phoneNumber: normalizedPhone,
     dlNumber: normalizedDl,
@@ -785,31 +715,20 @@ export async function registerDriver(
     vehicleNumber: normalizedVehicle,
     vehicleType: input.vehicleType,
     passengerCapacity: input.passengerCapacity,
-    routeLabel: primaryTrip.routeLabel,
-    startStop: primaryTrip.startStop,
-    intermediateStops: primaryTrip.intermediateStops,
-    dropoffStop: primaryTrip.dropoffStop,
-    trips,
-    activeTripId: primaryTrip.id,
+    routeLabel: serverPrimary.routeLabel,
+    startStop: serverPrimary.startStop,
+    intermediateStops: serverPrimary.intermediateStops,
+    dropoffStop: serverPrimary.dropoffStop,
+    trips: serverTrips,
+    activeTripId: data.activeTripId ?? serverPrimary.id,
     authorizationStatus: 'verified',
-    authorizedVehicleClass: getExpectedVehicleClass(input.vehicleType),
-  };
-
-  const localAccount: StoredLocalAccount = {
-    phoneNumber: normalizedPhone,
-    passwordHash,
-    profile,
-  };
-  await writeSecureItem(STORAGE_KEYS.LOCAL_ACCOUNT, JSON.stringify(localAccount));
-
-  const localSession: DriverSession = {
-    ...profile,
-    authToken: `demo-drv-${Crypto.randomUUID()}`,
+    authorizedVehicleClass:
+      data.authorizedVehicleClass ?? getExpectedVehicleClass(input.vehicleType),
     verifiedAt: new Date().toISOString(),
-    isDemoSession: true,
+    isDemoSession: false,
   };
-  await writeSecureItem(STORAGE_KEYS.DRIVER_SESSION, JSON.stringify(localSession));
-  return localSession;
+  await writeSecureItem(STORAGE_KEYS.DRIVER_SESSION, JSON.stringify(session));
+  return session;
 }
 
 export async function saveDriverTrip(
@@ -869,7 +788,7 @@ export async function saveDriverTrip(
         }
       : updated;
 
-  await persistSessionAndLocalAccount(finalSession);
+  await persistSession(finalSession);
   return finalSession;
 }
 
@@ -913,7 +832,7 @@ export async function deleteDriverTrip(
         }
       : updated;
 
-  await persistSessionAndLocalAccount(finalSession);
+  await persistSession(finalSession);
   return finalSession;
 }
 
@@ -936,15 +855,19 @@ export async function updateVehicleSettings(
     authorizedVehicleClass: getExpectedVehicleClass(input.vehicleType),
   };
 
-  await persistSessionAndLocalAccount(updated);
-  void syncSessionPatchToServer(updated, '/api/driver/vehicle', {
+  await syncSessionPatchToServer(updated, '/api/driver/vehicle', {
     vehicleNumber: updated.vehicleNumber,
     vehicleType: updated.vehicleType,
     passengerCapacity: updated.passengerCapacity,
   });
+
+  await persistSession(updated);
   return updated;
 }
 
 export async function clearDriverSession(): Promise<void> {
-  await deleteSecureItem(STORAGE_KEYS.DRIVER_SESSION);
+  await Promise.all([
+    deleteSecureItem(STORAGE_KEYS.DRIVER_SESSION),
+    deleteSecureItem(STORAGE_KEYS.LOCAL_ACCOUNT),
+  ]);
 }

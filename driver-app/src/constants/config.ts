@@ -1,10 +1,34 @@
+import Constants from 'expo-constants';
+import { Platform } from 'react-native';
+
 import type { VehicleType } from '@/types/driver';
 
+function resolveBackendUrl(rawUrl: string | undefined, fallback: string): string {
+  const base = (rawUrl ?? fallback).trim();
+  if (Platform.OS === 'web') return base;
+
+  if (base.includes('localhost') || base.includes('127.0.0.1')) {
+    const hostUri = Constants.expoConfig?.hostUri;
+    const devHost = hostUri?.split(':')[0];
+    if (devHost) {
+      return base.replace(/localhost|127\.0\.0\.1/, devHost);
+    }
+    if (Platform.OS === 'android') {
+      return base.replace(/localhost|127\.0\.0\.1/, '10.0.2.2');
+    }
+  }
+  return base;
+}
+
 export const DRIVER_CONFIG = {
-  API_BASE_URL:
-    process.env.EXPO_PUBLIC_API_URL ?? 'https://api.safarsathi.example.com',
-  SOCKET_URL:
-    process.env.EXPO_PUBLIC_SOCKET_URL ?? 'https://ws.safarsathi.example.com',
+  API_BASE_URL: resolveBackendUrl(
+    process.env.EXPO_PUBLIC_API_URL,
+    'https://api.safarsathi.example.com'
+  ),
+  SOCKET_URL: resolveBackendUrl(
+    process.env.EXPO_PUBLIC_SOCKET_URL,
+    'https://ws.safarsathi.example.com'
+  ),
 
   /** Background GPS emission cadence (3 seconds) */
   TELEMETRY_INTERVAL_MS: 3000,

@@ -5,7 +5,7 @@ process.env.NODE_ENV = 'test';
 process.env.DATABASE_URL ??= 'postgres://localhost:5432/postgres';
 
 const { redis } = await import('../lib/redis.ts');
-const { generateAnywhereStops } = await import(
+const { generateAnywhereStops, generateAnywhereStopsLive } = await import(
   '../src/domains/routes/anywhereStop.service.ts'
 );
 const {
@@ -146,4 +146,62 @@ test('Fastify HTTP API serves Anywhere Stop generator route', async () => {
   const body = res.json() as { stops: { isMajor: boolean }[] };
   assert.ok(Array.isArray(body.stops) && body.stops.length >= 2);
   await app.close();
+});
+
+test('Live OSRM + Overpass adapter parses road polyline and highway=bus_stop POIs', async () => {
+  const mockFetch: typeof fetch = async (input) => {
+    const url = String(input);
+    if (url.includes('router.project-osrm.org')) {
+      return new Response(
+        JSON.stringify({
+          code: 'Ok',
+          routes: [
+            {
+              geometry: {
+                coordinates: [
+                  [88.3426, 22.5839],
+                  [88.3471, 22.5784],
+                  [88.3522, 22.5648],
+                ],
+              },
+            },
+          ],
+        }),
+        { status: 200, headers: { 'Content-Type': 'application/json' } }
+      );
+    }
+
+    if (url.includes('overpass-api.de')) {
+      return new Response(
+        JSON.stringify({
+          elements: [
+            {
+              id: 99001,
+              lat: 22.5783,
+              lon: 88.3472,
+              tags: { name: 'Tea Board Bus Stop', highway: 'bus_stop' },
+            },
+          ],
+        }),
+        { status: 200, headers: { 'Content-Type': 'application/json' } }
+      );
+    }
+
+    return new Response('[]', { status: 200 });
+  };
+
+  const liveResult = await generateAnywhereStopsLive(
+    {
+      startName: 'Howrah Station',
+      endName: 'Esplanade',
+    },
+    { fetchFn: mockFetch, bypassEnvGuard: true }
+  );
+
+  assert.equal(liveResult.source, 'osm_live');
+  assert.equal(liveResult.polylineCoords.length, 3);
+  const osmSub = liveResult.stops.find((s) => s.osmNodeId === 'osm-99001');
+  assert.ok(osmSub, 'Expected parsed Overpass bus_stop');
+  assert.equal(osmSub.name, 'Tea Board Bus Stop');
+  assert.equal(osmSub.landmarkType, 'Bus Stop');
 });

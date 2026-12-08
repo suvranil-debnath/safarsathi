@@ -38,7 +38,29 @@ interface StraightLineTimelineProps {
 }
 
 const RAIL_LEFT = 22;
+const ROW_HEIGHT = 76;
 const VEHICLE_BADGE_HEIGHT = 36;
+
+function mapProgressToVisualRatio(
+  progressPercent: number,
+  stops: StopNode[]
+): number {
+  const count = stops.length;
+  if (count <= 1) return 0;
+  if (progressPercent <= stops[0].positionPercent) return 0;
+  if (progressPercent >= stops[count - 1].positionPercent) return 1;
+
+  for (let i = 0; i < count - 1; i++) {
+    const startPct = stops[i].positionPercent;
+    const endPct = stops[i + 1].positionPercent;
+    if (progressPercent >= startPct && progressPercent <= endPct) {
+      const span = Math.max(0.01, endPct - startPct);
+      const localFraction = (progressPercent - startPct) / span;
+      return (i + localFraction) / (count - 1);
+    }
+  }
+  return Math.max(0, Math.min(1, progressPercent / 100));
+}
 
 function resolveStopTimes(
   stop: StopNode,
@@ -58,17 +80,43 @@ function resolveStopTimes(
   }
 
   const isLast = index === totalStops - 1;
-  const dwellMinutes = isLast ? 0 : stop.isMajor ? 2 : 1;
+  const dwellMinutes = isLast || index === 0 ? 0 : stop.isMajor ? 2 : 1;
 
-  // Scheduled leaving time anchored to the driver's timetable when available
-  let leavingLabel = stop.leavingTime;
-  if (!leavingLabel && isValidTime24h(departureTime) && isValidTime24h(arrivalTime)) {
+  if (isValidTime24h(departureTime) && isValidTime24h(arrivalTime)) {
     const depMins = time24hToMinutes(departureTime);
     let arrMins = time24hToMinutes(arrivalTime);
     if (arrMins <= depMins) arrMins += 24 * 60;
-    const stopSchedMins =
-      depMins + (stop.positionPercent / 100) * (arrMins - depMins) + dwellMinutes;
-    leavingLabel = formatMinutes12h(stopSchedMins);
+
+    const pctFraction =
+      stop.positionPercent > 0 || index === 0
+        ? stop.positionPercent / 100
+        : index / Math.max(1, totalStops - 1);
+    const schedReachMins = depMins + pctFraction * (arrMins - depMins);
+    const leavingLabel =
+      stop.leavingTime ?? formatMinutes12h(schedReachMins + dwellMinutes);
+
+    if (progressPercentage <= 0) {
+      return {
+        actualLabel: stop.actualTime ?? formatMinutes12h(schedReachMins),
+        leavingLabel,
+      };
+    }
+
+    const totalSchedDuration = Math.max(15, arrMins - depMins);
+    const remainingFraction = Math.max(0.1, (100 - progressPercentage) / 100);
+    const projectedTotalMins = Math.max(
+      15,
+      Math.round(etaMinutes / remainingFraction)
+    );
+    const delayMins = Math.round(
+      ((projectedTotalMins - totalSchedDuration) * pctFraction)
+    );
+
+    return {
+      actualLabel:
+        stop.actualTime ?? formatMinutes12h(schedReachMins + Math.max(0, delayMins)),
+      leavingLabel,
+    };
   }
 
   const remainingFraction = Math.max(0.1, (100 - progressPercentage) / 100);
@@ -79,7 +127,8 @@ function resolveStopTimes(
 
   return {
     actualLabel: stop.actualTime ?? formatClock12h(actualMs),
-    leavingLabel: leavingLabel ?? formatClock12h(actualMs + dwellMinutes * 60_000),
+    leavingLabel:
+      stop.leavingTime ?? formatClock12h(actualMs + dwellMinutes * 60_000),
   };
 }
 
@@ -117,18 +166,20 @@ export const StraightLineTimeline = memo(function StraightLineTimeline({
   vehicleType = 'bus',
 }: StraightLineTimelineProps) {
   const [anchorMs] = useState(() => Date.now());
-  const trackHeight = Math.max(580, stops.length * 74);
   const clampedProgress = Math.max(0, Math.min(100, progressPercentage));
-  const progressRatio = useSharedValue(clampedProgress / 100);
+  const railHeight = Math.max(ROW_HEIGHT, (stops.length - 1) * ROW_HEIGHT);
+  const railTop = ROW_HEIGHT / 2;
+  const visualRatio = mapProgressToVisualRatio(clampedProgress, stops);
+  const progressRatio = useSharedValue(visualRatio);
   const pulseScale = useSharedValue(1);
   const pulseOpacity = useSharedValue(0.35);
 
   useEffect(() => {
-    progressRatio.value = withTiming(clampedProgress / 100, {
+    progressRatio.value = withTiming(visualRatio, {
       duration: 950,
       easing: Easing.out(Easing.cubic),
     });
-  }, [clampedProgress, progressRatio]);
+  }, [visualRatio, progressRatio]);
 
   useEffect(() => {
     if (signalPhase === 'dead_reckoning' || signalPhase === 'handover') {
@@ -155,14 +206,14 @@ export const StraightLineTimeline = memo(function StraightLineTimeline({
   }, [signalPhase, pulseScale, pulseOpacity]);
 
   const fillBarAnimatedStyle = useAnimatedStyle(() => ({
-    height: Math.max(10, progressRatio.value * trackHeight),
+    height: Math.max(6, progressRatio.value * railHeight),
   }));
 
   const vehicleMarkerAnimatedStyle = useAnimatedStyle(() => ({
     transform: [
       {
         translateY:
-          progressRatio.value * trackHeight - VEHICLE_BADGE_HEIGHT / 2,
+          progressRatio.value * railHeight - VEHICLE_BADGE_HEIGHT / 2,
       },
     ],
   }));
@@ -188,15 +239,15 @@ export const StraightLineTimeline = memo(function StraightLineTimeline({
         </Text>
       </View>
 
-      <View style={{ height: trackHeight + 32, position: 'relative' }}>
+      <View style={{ position: 'relative' }}>
         {/* Inactive Straight Rail */}
         <View
           style={{
             position: 'absolute',
             left: RAIL_LEFT,
-            top: 16,
+            top: railTop,
             width: 5,
-            height: trackHeight,
+            height: railHeight,
             borderRadius: 999,
             backgroundColor: '#E2E8F0',
           }}
@@ -208,7 +259,7 @@ export const StraightLineTimeline = memo(function StraightLineTimeline({
             {
               position: 'absolute',
               left: RAIL_LEFT,
-              top: 16,
+              top: railTop,
               width: 5,
               borderRadius: 999,
               backgroundColor: activeFillColor,
@@ -217,9 +268,8 @@ export const StraightLineTimeline = memo(function StraightLineTimeline({
           ]}
         />
 
-        {/* Stop Nodes */}
+        {/* Evenly Spaced Stop Rows (prevents any overlap) */}
         {stops.map((stop, index) => {
-          const topOffset = 16 + (stop.positionPercent / 100) * trackHeight;
           const isPassed = clampedProgress >= stop.positionPercent;
           const isLast = index === stops.length - 1;
           const { actualLabel, leavingLabel } = resolveStopTimes(
@@ -237,10 +287,7 @@ export const StraightLineTimeline = memo(function StraightLineTimeline({
             <View
               key={stop.id}
               style={{
-                position: 'absolute',
-                left: 0,
-                right: 0,
-                top: topOffset - (stop.isMajor ? 18 : 16),
+                height: ROW_HEIGHT,
                 flexDirection: 'row',
                 alignItems: 'center',
               }}
@@ -357,7 +404,7 @@ export const StraightLineTimeline = memo(function StraightLineTimeline({
             {
               position: 'absolute',
               left: RAIL_LEFT - 16.5,
-              top: 16,
+              top: railTop,
               width: 38,
               height: VEHICLE_BADGE_HEIGHT,
               alignItems: 'center',

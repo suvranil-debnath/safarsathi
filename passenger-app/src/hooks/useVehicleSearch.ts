@@ -43,7 +43,7 @@ async function fetchVehiclesBetweenStops(
 ): Promise<ActiveVehicle[]> {
   try {
     const controller = new AbortController();
-    const timeoutId = setTimeout(() => controller.abort(), 1800);
+    const timeoutId = setTimeout(() => controller.abort(), 8000);
     const params = new URLSearchParams({ origin, destination, vehicleType });
 
     const response = await fetch(

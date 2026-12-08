@@ -27,6 +27,7 @@ interface DriverRouteProgressProps {
 }
 
 const RAIL_LEFT = 22;
+const ROW_HEIGHT = 72;
 const MARKER_SIZE = 32;
 
 function MarkerIcon({ type }: { type: VehicleType }) {
@@ -90,7 +91,8 @@ export const DriverRouteProgress = memo(function DriverRouteProgress({
     { name: dropoffStop, isMajor: true, roleLabel: 'End' },
   ];
 
-  const trackHeight = Math.max(280, allStops.length * 70);
+  const railHeight = Math.max(ROW_HEIGHT, (allStops.length - 1) * ROW_HEIGHT);
+  const railTop = ROW_HEIGHT / 2;
   const clamped = Math.max(0, Math.min(100, progressPercent));
   const ratio = useSharedValue(clamped / 100);
 
@@ -102,11 +104,11 @@ export const DriverRouteProgress = memo(function DriverRouteProgress({
   }, [clamped, ratio]);
 
   const fillStyle = useAnimatedStyle(() => ({
-    height: Math.max(8, ratio.value * trackHeight),
+    height: Math.max(6, ratio.value * railHeight),
   }));
 
   const markerStyle = useAnimatedStyle(() => ({
-    transform: [{ translateY: ratio.value * trackHeight - MARKER_SIZE / 2 }],
+    transform: [{ translateY: ratio.value * railHeight - MARKER_SIZE / 2 }],
   }));
 
   return (
@@ -118,15 +120,15 @@ export const DriverRouteProgress = memo(function DriverRouteProgress({
         </Text>
       </View>
 
-      <View style={{ height: trackHeight + 24, position: 'relative' }}>
+      <View style={{ position: 'relative' }}>
         {/* Background Rail */}
         <View
           style={{
             position: 'absolute',
             left: RAIL_LEFT,
-            top: 12,
+            top: railTop,
             width: 4,
-            height: trackHeight,
+            height: railHeight,
             borderRadius: 999,
             backgroundColor: '#1E293B',
           }}
@@ -138,7 +140,7 @@ export const DriverRouteProgress = memo(function DriverRouteProgress({
             {
               position: 'absolute',
               left: RAIL_LEFT,
-              top: 12,
+              top: railTop,
               width: 4,
               borderRadius: 999,
               backgroundColor: '#10B981',
@@ -147,10 +149,9 @@ export const DriverRouteProgress = memo(function DriverRouteProgress({
           ]}
         />
 
-        {/* Stops Along Straight Line */}
+        {/* Evenly Spaced Stop Rows Along Straight Line */}
         {allStops.map((stop, idx) => {
           const pct = Math.round((idx / Math.max(1, allStops.length - 1)) * 100);
-          const topOffset = 12 + (pct / 100) * trackHeight;
           const isPassed = clamped >= pct;
           const isDestination = idx === allStops.length - 1;
           const stopTimes = resolveStopTimes(
@@ -164,10 +165,7 @@ export const DriverRouteProgress = memo(function DriverRouteProgress({
             <View
               key={`${stop.name}-${idx}`}
               style={{
-                position: 'absolute',
-                left: 0,
-                right: 0,
-                top: topOffset - (stop.isMajor ? 16 : 14),
+                height: ROW_HEIGHT,
                 flexDirection: 'row',
                 alignItems: 'center',
               }}
@@ -269,7 +267,7 @@ export const DriverRouteProgress = memo(function DriverRouteProgress({
             {
               position: 'absolute',
               left: RAIL_LEFT - 14,
-              top: 12,
+              top: railTop,
               width: MARKER_SIZE,
               height: MARKER_SIZE,
               borderRadius: 16,

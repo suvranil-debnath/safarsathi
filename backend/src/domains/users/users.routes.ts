@@ -81,8 +81,13 @@ export async function registerUserRoutes(app: FastifyInstance): Promise<void> {
       });
       return reply.code(201).send(session);
     } catch (err) {
-      return reply.code(409).send({
-        message: err instanceof Error ? err.message : 'Driver registration failed.',
+      const msg = err instanceof Error ? err.message : 'Driver registration failed.';
+      const statusCode = msg.startsWith('Authorization denied') ? 409 : 503;
+      return reply.code(statusCode).send({
+        message:
+          statusCode === 503
+            ? 'Database unavailable. Please try again in a moment.'
+            : msg,
       });
     }
   });
@@ -108,8 +113,13 @@ export async function registerUserRoutes(app: FastifyInstance): Promise<void> {
       });
       return reply.code(200).send(session);
     } catch (err) {
-      return reply.code(401).send({
-        message: err instanceof Error ? err.message : 'Authorization denied.',
+      const msg = err instanceof Error ? err.message : 'Authorization denied.';
+      const statusCode = msg.startsWith('Authorization denied') ? 401 : 503;
+      return reply.code(statusCode).send({
+        message:
+          statusCode === 503
+            ? 'Database unavailable. Please try again in a moment.'
+            : msg,
       });
     }
   });
@@ -125,8 +135,12 @@ export async function registerUserRoutes(app: FastifyInstance): Promise<void> {
       return reply.code(422).send({ message: 'Invalid trips payload.' });
     }
 
-    const trips = await upsertDriverTrips({ driverId, trips: parsed.data.trips });
-    return reply.code(200).send({ trips });
+    try {
+      const trips = await upsertDriverTrips({ driverId, trips: parsed.data.trips });
+      return reply.code(200).send({ trips });
+    } catch {
+      return reply.code(503).send({ message: 'Database unavailable while saving trips.' });
+    }
   });
 
   app.put('/api/driver/vehicle', async (request, reply) => {
@@ -140,11 +154,15 @@ export async function registerUserRoutes(app: FastifyInstance): Promise<void> {
       return reply.code(422).send({ message: 'Invalid vehicle details.' });
     }
 
-    const vehicle = await updateDriverVehicleDetails({
-      driverId,
-      ...parsed.data,
-    });
-    return reply.code(200).send({ vehicle });
+    try {
+      const vehicle = await updateDriverVehicleDetails({
+        driverId,
+        ...parsed.data,
+      });
+      return reply.code(200).send({ vehicle });
+    } catch {
+      return reply.code(503).send({ message: 'Database unavailable while saving vehicle.' });
+    }
   });
 
   app.post('/api/passengers/bootstrap', async (request, reply) => {

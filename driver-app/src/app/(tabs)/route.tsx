@@ -103,6 +103,11 @@ export default function DriverTripsTab(): React.JSX.Element {
       );
       setTimeout(() => setSavedBanner(null), 3000);
     },
+    onError: (err) => {
+      setErrorMsg(
+        err instanceof Error ? err.message : 'Failed to save trip to database.'
+      );
+    },
   });
 
   const handleMoveStop = useCallback((index: number, dir: -1 | 1) => {
@@ -156,9 +161,17 @@ export default function DriverTripsTab(): React.JSX.Element {
           text: 'Delete',
           style: 'destructive',
           onPress: () => {
-            void removeTrip(tripId).then(() => {
-              setIsEditing(false);
-            });
+            void removeTrip(tripId)
+              .then(() => {
+                setIsEditing(false);
+              })
+              .catch((err) => {
+                setErrorMsg(
+                  err instanceof Error
+                    ? err.message
+                    : 'Failed to delete trip from database.'
+                );
+              });
           },
         },
       ]);
