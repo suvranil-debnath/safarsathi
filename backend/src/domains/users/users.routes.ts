@@ -1,7 +1,9 @@
 import type { FastifyInstance } from 'fastify';
 import { z } from 'zod';
 
-import { apiRateLimiter, checkRateLimit } from '../../../lib/redis.ts';
+import { checkRateLimit, apiRateLimiter } from '../../../lib/redis.ts';
+import { verifyDriverBearerToken } from '../../lib/auth.ts';
+import { prisma } from '../../lib/prisma.ts';
 import {
   loginDriverAccount,
   registerDriverAccount,
@@ -54,11 +56,18 @@ const passengerBootstrapSchema = z.object({
   uuid: z.string().uuid(),
 });
 
-function extractDriverIdFromBearer(authHeader?: string): string | null {
-  if (!authHeader?.startsWith('Bearer drv-')) return null;
-  const token = authHeader.slice('Bearer '.length);
-  const parts = token.split('-');
-  return parts[1] ?? null;
+async function requireVerifiedDriverId(authHeader?: string): Promise<string | null> {
+  const driverId = verifyDriverBearerToken(authHeader);
+  if (!driverId) return null;
+
+  const driver = await prisma.driver.findUnique({
+    where: { id: driverId },
+    select: { id: true, authorizationStatus: true },
+  });
+  if (!driver || driver.authorizationStatus !== 'VERIFIED') {
+    return null;
+  }
+  return driver.id;
 }
 
 export async function registerUserRoutes(app: FastifyInstance): Promise<void> {
@@ -130,7 +139,7 @@ export async function registerUserRoutes(app: FastifyInstance): Promise<void> {
   });
 
   app.put('/api/driver/trips', async (request, reply) => {
-    const driverId = extractDriverIdFromBearer(request.headers.authorization);
+    const driverId = await requireVerifiedDriverId(request.headers.authorization);
     if (!driverId) {
       return reply.code(401).send({ message: 'Unauthorized driver token.' });
     }
@@ -149,7 +158,7 @@ export async function registerUserRoutes(app: FastifyInstance): Promise<void> {
   });
 
   app.put('/api/driver/vehicle', async (request, reply) => {
-    const driverId = extractDriverIdFromBearer(request.headers.authorization);
+    const driverId = await requireVerifiedDriverId(request.headers.authorization);
     if (!driverId) {
       return reply.code(401).send({ message: 'Unauthorized driver token.' });
     }

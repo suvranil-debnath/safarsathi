@@ -1,6 +1,7 @@
-import { randomBytes, randomUUID, scryptSync, timingSafeEqual } from 'node:crypto';
+import { randomBytes, scryptSync, timingSafeEqual } from 'node:crypto';
 import type { VehicleType } from '@prisma/client';
 
+import { createDriverToken } from '../../lib/auth.ts';
 import { prisma } from '../../lib/prisma.ts';
 import { verifyAndStoreDriverKyc } from '../kyc/kyc.service.ts';
 import { createRouteWithStopsAndTrip } from '../routes/routes.service.ts';
@@ -54,10 +55,28 @@ export async function registerDriverAccount(input: {
 }) {
   const phone = normalizePhoneNumber(input.phoneNumber);
   const cleanVehicleNumber = input.vehicleNumber.trim().toUpperCase();
+  const cleanDlNumber = input.dlNumber.trim().toUpperCase().replace(/[\s-]/g, '');
 
-  const existing = await prisma.driver.findUnique({ where: { phoneNumber: phone } });
-  if (existing) {
+  const [existingPhone, existingVehicle, existingDl] = await Promise.all([
+    prisma.driver.findUnique({ where: { phoneNumber: phone }, select: { id: true } }),
+    prisma.vehicle.findUnique({
+      where: { vehicleNumber: cleanVehicleNumber },
+      select: { id: true },
+    }),
+    prisma.driverKyc.findUnique({
+      where: { dlNumber: cleanDlNumber },
+      select: { id: true },
+    }),
+  ]);
+
+  if (existingPhone) {
     throw new Error('Authorization denied: Phone number is already registered.');
+  }
+  if (existingVehicle) {
+    throw new Error('Authorization denied: Vehicle number plate is already registered.');
+  }
+  if (existingDl) {
+    throw new Error('Authorization denied: Driving license is already registered.');
   }
 
   const driver = await prisma.driver.create({
@@ -70,82 +89,87 @@ export async function registerDriverAccount(input: {
     },
   });
 
-  const kyc = await verifyAndStoreDriverKyc({
-    driverId: driver.id,
-    dlNumber: input.dlNumber,
-    dob: input.dob,
-    vehicleType: input.vehicleType,
-  });
-
-  const vehicle = await prisma.vehicle.create({
-    data: {
-      vehicleNumber: cleanVehicleNumber,
+  try {
+    const kyc = await verifyAndStoreDriverKyc({
+      driverId: driver.id,
+      dlNumber: input.dlNumber,
+      dob: input.dob,
       vehicleType: input.vehicleType,
-      vehicleCategory: input.vehicleCategory ?? 'private',
-      passengerCapacity: input.passengerCapacity,
-      driverId: driver.id,
-    },
-  });
-
-  const createdTrips = [];
-  for (let i = 0; i < input.trips.length; i++) {
-    const t = input.trips[i];
-    const { route, trip } = await createRouteWithStopsAndTrip({
-      driverId: driver.id,
-      vehicleId: vehicle.id,
-      routeCode: t.routeLabel,
-      startStop: t.startStop,
-      intermediateStops: t.intermediateStops,
-      dropoffStop: t.dropoffStop,
-      departureTime: t.departureTime,
-      arrivalTime: t.arrivalTime,
-      status: i === 0 ? 'ACTIVE' : 'SCHEDULED',
-      catalogKey: t.catalogKey,
-      existingRouteId: t.existingRouteId,
-      category: t.category,
     });
 
-    createdTrips.push({
-      id: trip.id,
-      departureTime: trip.departureTime,
-      arrivalTime: trip.arrivalTime,
-      routeLabel: route.code,
-      startStop: route.startName,
-      intermediateStops: route.stops.filter((s) => s.isMajor).slice(1, -1).map((s) => s.name),
-      dropoffStop: route.endName,
-      catalogKey: route.catalogKey ?? undefined,
-      existingRouteId: route.id,
-      category: route.category ?? undefined,
+    const vehicle = await prisma.vehicle.create({
+      data: {
+        vehicleNumber: cleanVehicleNumber,
+        vehicleType: input.vehicleType,
+        vehicleCategory: input.vehicleCategory ?? 'private',
+        passengerCapacity: input.passengerCapacity,
+        driverId: driver.id,
+      },
     });
-  }
 
-  const primary = createdTrips[0];
-  if (primary) {
-    await bindVehicleToTrip(vehicle.id, primary.id);
-  }
+    const createdTrips = [];
+    for (let i = 0; i < input.trips.length; i++) {
+      const t = input.trips[i];
+      const { route, trip } = await createRouteWithStopsAndTrip({
+        driverId: driver.id,
+        vehicleId: vehicle.id,
+        routeCode: t.routeLabel,
+        startStop: t.startStop,
+        intermediateStops: t.intermediateStops,
+        dropoffStop: t.dropoffStop,
+        departureTime: t.departureTime,
+        arrivalTime: t.arrivalTime,
+        status: i === 0 ? 'ACTIVE' : 'SCHEDULED',
+        catalogKey: t.catalogKey,
+        existingRouteId: t.existingRouteId,
+        category: t.category,
+      });
 
-  return {
-    authToken: `drv-${driver.id}-${randomUUID()}`,
-    driverId: driver.id,
-    deviceUuid: input.deviceUuid,
-    phoneNumber: phone,
-    dlNumber: input.dlNumber.trim().toUpperCase(),
-    dob: input.dob.trim(),
-    vehicleNumber: vehicle.vehicleNumber,
-    vehicleType: vehicle.vehicleType,
-    vehicleCategory: vehicle.vehicleCategory,
-    passengerCapacity: vehicle.passengerCapacity,
-    routeLabel: primary?.routeLabel ?? '',
-    startStop: primary?.startStop ?? '',
-    intermediateStops: primary?.intermediateStops ?? [],
-    dropoffStop: primary?.dropoffStop ?? '',
-    trips: createdTrips,
-    activeTripId: primary?.id ?? '',
-    authorizationStatus: 'verified' as const,
-    authorizedVehicleClass: kyc.authorizedVehicleClass,
-    verifiedAt: new Date().toISOString(),
-    isDemoSession: false,
-  };
+      createdTrips.push({
+        id: trip.id,
+        departureTime: trip.departureTime,
+        arrivalTime: trip.arrivalTime,
+        routeLabel: route.code,
+        startStop: route.startName,
+        intermediateStops: route.stops.filter((s) => s.isMajor).slice(1, -1).map((s) => s.name),
+        dropoffStop: route.endName,
+        catalogKey: route.catalogKey ?? undefined,
+        existingRouteId: route.id,
+        category: route.category ?? undefined,
+      });
+    }
+
+    const primary = createdTrips[0];
+    if (primary) {
+      await bindVehicleToTrip(vehicle.id, primary.id);
+    }
+
+    return {
+      authToken: createDriverToken(driver.id),
+      driverId: driver.id,
+      deviceUuid: input.deviceUuid,
+      phoneNumber: phone,
+      dlNumber: cleanDlNumber,
+      dob: input.dob.trim(),
+      vehicleNumber: vehicle.vehicleNumber,
+      vehicleType: vehicle.vehicleType,
+      vehicleCategory: vehicle.vehicleCategory,
+      passengerCapacity: vehicle.passengerCapacity,
+      routeLabel: primary?.routeLabel ?? '',
+      startStop: primary?.startStop ?? '',
+      intermediateStops: primary?.intermediateStops ?? [],
+      dropoffStop: primary?.dropoffStop ?? '',
+      trips: createdTrips,
+      activeTripId: primary?.id ?? '',
+      authorizationStatus: 'verified' as const,
+      authorizedVehicleClass: kyc.authorizedVehicleClass,
+      verifiedAt: new Date().toISOString(),
+      isDemoSession: false,
+    };
+  } catch (err) {
+    await prisma.driver.delete({ where: { id: driver.id } }).catch(() => null);
+    throw err;
+  }
 }
 
 export async function loginDriverAccount(input: {
@@ -200,7 +224,7 @@ export async function loginDriverAccount(input: {
   }
 
   return {
-    authToken: `drv-${driver.id}-${randomUUID()}`,
+    authToken: createDriverToken(driver.id),
     driverId: driver.id,
     deviceUuid: input.deviceUuid,
     phoneNumber: driver.phoneNumber,

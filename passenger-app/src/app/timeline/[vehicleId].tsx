@@ -26,9 +26,14 @@ import { useVehicleLiveProgress } from '@/hooks/useVehicleLiveProgress';
 export default function VehicleTimelineScreen(): React.JSX.Element {
   const { vehicleId = '' } = useLocalSearchParams<{ vehicleId: string }>();
   const { fallbackVehicleId, toggleFallbackEmission } = usePassenger();
-  const { data: vehicle, isLoading, flagGhostVehicle } = useVehicleLiveProgress(
-    String(vehicleId)
-  );
+  const {
+    data: vehicle,
+    isLoading,
+    isError,
+    error,
+    refetch,
+    flagGhostVehicle,
+  } = useVehicleLiveProgress(String(vehicleId));
   const [flagged, setFlagged] = useState(false);
   const [optionsOpen, setOptionsOpen] = useState(false);
 
@@ -63,13 +68,63 @@ export default function VehicleTimelineScreen(): React.JSX.Element {
     );
   }, [flagged, flagGhostVehicle]);
 
-  if (isLoading || !vehicle) {
+  if (isLoading) {
     return (
       <SafeAreaView className="flex-1 bg-canvas items-center justify-center">
         <ActivityIndicator size="large" color="#0B1F3A" />
         <Text className="mt-3 text-sm font-semibold text-slate-600">
           Connecting to straight-line timeline...
         </Text>
+      </SafeAreaView>
+    );
+  }
+
+  if (isError) {
+    return (
+      <SafeAreaView className="flex-1 bg-canvas items-center justify-center px-6 gap-3">
+        <AlertTriangle size={28} color="#DC2626" />
+        <Text className="text-base font-extrabold text-transit-navy text-center">
+          Unable to load live ride
+        </Text>
+        <Text className="text-xs text-slate-600 text-center">
+          {error instanceof Error
+            ? error.message
+            : 'Connection lost while loading ride telemetry.'}
+        </Text>
+        <View className="flex-row gap-2.5 mt-2">
+          <Pressable
+            onPress={handleBack}
+            className="px-4 py-2.5 rounded-xl bg-white border border-slate-200"
+          >
+            <Text className="text-xs font-bold text-transit-navy">Back</Text>
+          </Pressable>
+          <Pressable
+            onPress={() => void refetch()}
+            className="px-4 py-2.5 rounded-xl bg-transit-navy"
+          >
+            <Text className="text-xs font-extrabold text-white">Retry</Text>
+          </Pressable>
+        </View>
+      </SafeAreaView>
+    );
+  }
+
+  if (!vehicle) {
+    return (
+      <SafeAreaView className="flex-1 bg-canvas items-center justify-center px-6 gap-3">
+        <AlertTriangle size={28} color="#64748B" />
+        <Text className="text-base font-extrabold text-transit-navy text-center">
+          Ride not active
+        </Text>
+        <Text className="text-xs text-slate-600 text-center">
+          This trip has completed or is no longer broadcasting.
+        </Text>
+        <Pressable
+          onPress={handleBack}
+          className="mt-2 px-5 py-2.5 rounded-xl bg-transit-navy"
+        >
+          <Text className="text-xs font-extrabold text-white">Back to Search</Text>
+        </Pressable>
       </SafeAreaView>
     );
   }

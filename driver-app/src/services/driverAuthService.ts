@@ -529,6 +529,7 @@ export async function getStoredDriverSession(): Promise<DriverSession | null> {
     const parsed = JSON.parse(raw) as DriverSession;
     if (
       !parsed.authToken ||
+      !parsed.authToken.startsWith('drv.') ||
       parsed.authorizationStatus !== 'verified' ||
       parsed.isDemoSession ||
       parsed.authToken.startsWith('demo-')

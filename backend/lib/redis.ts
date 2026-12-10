@@ -280,6 +280,11 @@ export async function checkRateLimit(
   if (!limiter) {
     return { success: true, remaining: 999 };
   }
-  const result = await limiter.limit(identifier);
-  return { success: result.success, remaining: result.remaining };
+  try {
+    const result = await limiter.limit(identifier);
+    return { success: result.success, remaining: result.remaining };
+  } catch (err) {
+    console.warn('[safarsathi:redis] Rate limit check bypassed after error:', err);
+    return { success: true, remaining: 1 };
+  }
 }

@@ -9,6 +9,8 @@ import { SafeAreaProvider } from 'react-native-safe-area-context';
 
 import { DriverProvider } from '@/context/DriverContext';
 
+export { ErrorBoundary } from 'expo-router';
+
 const queryClient = new QueryClient({
   defaultOptions: {
     queries: {

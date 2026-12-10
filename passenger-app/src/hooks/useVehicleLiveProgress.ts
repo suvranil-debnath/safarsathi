@@ -2,7 +2,6 @@ import { useQuery, useQueryClient } from '@tanstack/react-query';
 import { useEffect } from 'react';
 
 import { PASSENGER_CONFIG } from '@/constants/config';
-import { MOCK_ACTIVE_VEHICLES } from '@/constants/mockRoutes';
 import { usePassenger } from '@/context/PassengerContext';
 import { getPassengerSocket, reportGhostVehicle } from '@/services/socketClient';
 import type { ActiveVehicle, SignalPhase, StopNode } from '@/types/transit';
@@ -26,10 +25,11 @@ async function fetchVehicleDetails(
   vehicleId: string,
   deviceUuid: string | null
 ): Promise<ActiveVehicle | null> {
+  let response: Response;
   try {
     const controller = new AbortController();
     const timeoutId = setTimeout(() => controller.abort(), 8000);
-    const response = await fetch(
+    response = await fetch(
       `${PASSENGER_CONFIG.API_BASE_URL}/api/vehicles/${vehicleId}`,
       {
         signal: controller.signal,
@@ -40,26 +40,35 @@ async function fetchVehicleDetails(
       }
     );
     clearTimeout(timeoutId);
-
-    if (response.ok) {
-      return (await response.json()) as ActiveVehicle;
-    }
   } catch {
-    // Fallback to local route state in preview/offline mode
+    throw new Error(
+      `Cannot connect to SafarSathi server (${PASSENGER_CONFIG.API_BASE_URL}).`
+    );
   }
 
-  return MOCK_ACTIVE_VEHICLES.find((v) => v.id === vehicleId) ?? null;
+  if (response.status === 404) {
+    return null;
+  }
+
+  if (!response.ok) {
+    const errBody = (await response.json().catch(() => ({}))) as { message?: string };
+    throw new Error(
+      errBody.message ?? `Failed to load live vehicle (HTTP ${response.status}).`
+    );
+  }
+
+  return (await response.json()) as ActiveVehicle;
 }
 
 export function useVehicleLiveProgress(vehicleId: string) {
-  const { deviceUuid, fallbackVehicleId } = usePassenger();
+  const { deviceUuid } = usePassenger();
   const queryClient = useQueryClient();
-  const isContributing = fallbackVehicleId === vehicleId;
 
   const query = useQuery({
     queryKey: ['passenger-vehicle-detail', vehicleId],
     queryFn: () => fetchVehicleDetails(vehicleId, deviceUuid),
     staleTime: 30_000,
+    retry: 1,
   });
 
   useEffect(() => {
@@ -98,41 +107,11 @@ export function useVehicleLiveProgress(vehicleId: string) {
 
     socket.on('vehicle:progress', onProgress);
 
-    const demoTicker = setInterval(() => {
-      if (socket.connected) return;
-      queryClient.setQueryData<ActiveVehicle | null>(
-        ['passenger-vehicle-detail', vehicleId],
-        (prev) => {
-          if (!prev) return prev;
-          const nextProgress =
-            prev.progressPercentage >= 98
-              ? 12
-              : Number((prev.progressPercentage + 1.2).toFixed(1));
-          const nextEta = Math.max(1, Math.round(((100 - nextProgress) / 100) * 32));
-          const nextPhase: SignalPhase = isContributing
-            ? 'handover'
-            : prev.signalPhase;
-
-          return {
-            ...prev,
-            progressPercentage: nextProgress,
-            etaMinutes: nextEta,
-            signalPhase: nextPhase,
-            activeEmitterSource: isContributing
-              ? 'passenger_handover'
-              : prev.activeEmitterSource,
-            lastPingSecondsAgo: isContributing ? 2 : prev.lastPingSecondsAgo,
-          };
-        }
-      );
-    }, PASSENGER_CONFIG.TELEMETRY_INTERVAL_MS);
-
     return () => {
       socket.emit('vehicle:unsubscribe', { vehicleId });
       socket.off('vehicle:progress', onProgress);
-      clearInterval(demoTicker);
     };
-  }, [vehicleId, queryClient, isContributing]);
+  }, [vehicleId, queryClient]);
 
   const flagGhostVehicle = (): void => {
     if (deviceUuid) {

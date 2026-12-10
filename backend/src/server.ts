@@ -12,25 +12,70 @@ import { env } from './lib/env.ts';
 import { prisma } from './lib/prisma.ts';
 import { isPostgisAvailable } from './shared/spatial.ts';
 
+function resolveCorsOrigin(): boolean | string[] {
+  if (!env.CORS_ORIGINS || env.CORS_ORIGINS.trim() === '*') {
+    return true;
+  }
+  const list = env.CORS_ORIGINS.split(',')
+    .map((s) => s.trim())
+    .filter(Boolean);
+  return list.length > 0 ? list : true;
+}
+
 export async function buildSafarSathiServer() {
   const app = Fastify({
-    logger: env.NODE_ENV !== 'test',
+    logger: env.NODE_ENV === 'test' ? false : { level: env.LOG_LEVEL },
   });
 
   await app.register(cors, {
-    origin: true,
+    origin: resolveCorsOrigin(),
     methods: ['GET', 'POST', 'PUT', 'DELETE', 'OPTIONS'],
   });
 
-  app.get('/health', async () => {
-    const postgisEnabled = await isPostgisAvailable(prisma);
-    return {
-      ok: true,
+  app.setErrorHandler((err, request, reply) => {
+    const statusCode =
+      typeof (err as { statusCode?: number }).statusCode === 'number' &&
+      (err as { statusCode: number }).statusCode >= 400 &&
+      (err as { statusCode: number }).statusCode < 500
+        ? (err as { statusCode: number }).statusCode
+        : 500;
+
+    if (statusCode >= 500) {
+      request.log.error(err, 'Unhandled backend error');
+    }
+
+    const message =
+      statusCode >= 500 && env.NODE_ENV === 'production'
+        ? 'Internal server error.'
+        : err instanceof Error
+          ? err.message
+          : 'Request failed.';
+
+    return reply.code(statusCode).send({ message, statusCode });
+  });
+
+  app.get('/health', async (_request, reply) => {
+    let databaseConnected = false;
+    try {
+      await prisma.$queryRaw`SELECT 1`;
+      databaseConnected = true;
+    } catch {
+      databaseConnected = false;
+    }
+
+    const postgisEnabled = databaseConnected
+      ? await isPostgisAvailable(prisma)
+      : false;
+    const status = databaseConnected ? 200 : 503;
+
+    return reply.code(status).send({
+      ok: databaseConnected,
       service: 'safarsathi-backend',
+      databaseConnected,
       postgisEnabled,
       upstashRedisConfigured: isUsingUpstashRedis,
       timestamp: new Date().toISOString(),
-    };
+    });
   });
 
   // Strict Vertical-Slice Domain Routes
@@ -57,5 +102,19 @@ const isEntrypoint =
 
 if (isEntrypoint) {
   const { app } = await buildSafarSathiServer();
+
+  const shutdown = async (signal: string) => {
+    app.log.info({ signal }, 'Shutting down SafarSathi server...');
+    await app.close();
+    process.exit(0);
+  };
+
+  process.once('SIGINT', () => {
+    void shutdown('SIGINT');
+  });
+  process.once('SIGTERM', () => {
+    void shutdown('SIGTERM');
+  });
+
   await app.listen({ port: env.PORT, host: env.HOST });
 }

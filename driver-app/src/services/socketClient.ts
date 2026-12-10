@@ -40,7 +40,7 @@ export function ensureAuthorizedDriverSocket(
   activeAuthToken = session.authToken;
   socketInstance = io(DRIVER_CONFIG.SOCKET_URL, {
     autoConnect: true,
-    transports: ['websocket'],
+    transports: ['websocket', 'polling'],
     reconnection: true,
     reconnectionAttempts: Infinity,
     reconnectionDelay: 1500,

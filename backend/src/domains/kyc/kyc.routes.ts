@@ -2,6 +2,7 @@ import type { FastifyInstance } from 'fastify';
 import { z } from 'zod';
 
 import { checkRateLimit, kycRateLimiter } from '../../../lib/redis.ts';
+import { verifyDriverBearerToken } from '../../lib/auth.ts';
 import { getDriverKycByDriverId, verifyAndStoreDriverKyc } from './kyc.service.ts';
 
 const verifyKycSchema = z.object({
@@ -39,6 +40,14 @@ export async function registerKycRoutes(app: FastifyInstance): Promise<void> {
   app.get<{ Params: { driverId: string } }>(
     '/api/kyc/:driverId',
     async (request, reply) => {
+      const authenticatedDriverId = verifyDriverBearerToken(request.headers.authorization);
+      if (!authenticatedDriverId) {
+        return reply.code(401).send({ message: 'Unauthorized driver token.' });
+      }
+      if (authenticatedDriverId !== request.params.driverId) {
+        return reply.code(403).send({ message: 'Forbidden: Cannot access another driver KYC.' });
+      }
+
       const record = await getDriverKycByDriverId(request.params.driverId);
       if (!record) {
         return reply.code(404).send({ message: 'KYC record not found.' });

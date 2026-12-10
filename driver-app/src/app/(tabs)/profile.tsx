@@ -356,7 +356,7 @@ export default function DriverProfileTab(): React.JSX.Element {
             </View>
             <View className="rounded-full bg-emerald-950/80 border border-emerald-700/60 px-2.5 py-1">
               <Text className="text-[11px] font-bold text-emerald-300">
-                {session.isDemoSession ? 'Local Verified' : 'RTO Verified'}
+                RTO Verified
               </Text>
             </View>
           </View>

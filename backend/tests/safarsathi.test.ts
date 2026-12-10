@@ -6,6 +6,7 @@ process.env.NODE_ENV = 'test';
 process.env.DATABASE_URL ??= 'postgres://localhost:5432/postgres';
 
 const { redis } = await import('../lib/redis.ts');
+const { createDriverToken, verifyDriverBearerToken } = await import('../src/lib/auth.ts');
 const { prisma } = await import('../src/lib/prisma.ts');
 const { generateAnywhereStops, generateAnywhereStopsLive } = await import(
   '../src/domains/routes/anywhereStop.service.ts'
@@ -423,4 +424,39 @@ test('Registering two trips on the same catalogKey reuses a single Route row', a
       await prisma.driver.delete({ where: { id: driverId2 } }).catch(() => null);
     }
   }
+});
+
+test('Signed driver tokens reject forged bearers and protect KYC and health endpoints', async () => {
+  const validToken = createDriverToken('drv_test_123');
+  assert.equal(verifyDriverBearerToken(`Bearer ${validToken}`), 'drv_test_123');
+  assert.equal(verifyDriverBearerToken('Bearer drv-drv_test_123-forged'), null);
+  assert.equal(verifyDriverBearerToken(`Bearer ${validToken}tampered`), null);
+
+  const { app } = await buildSafarSathiServer();
+
+  const healthRes = await app.inject({ method: 'GET', url: '/health' });
+  assert.equal(healthRes.statusCode, 200);
+  const healthBody = healthRes.json() as { ok: boolean; databaseConnected: boolean };
+  assert.equal(healthBody.ok, true);
+  assert.equal(healthBody.databaseConnected, true);
+
+  const kycUnauth = await app.inject({ method: 'GET', url: '/api/kyc/drv_test_123' });
+  assert.equal(kycUnauth.statusCode, 401);
+
+  const kycWrongDriver = await app.inject({
+    method: 'GET',
+    url: '/api/kyc/another_driver',
+    headers: { authorization: `Bearer ${validToken}` },
+  });
+  assert.equal(kycWrongDriver.statusCode, 403);
+
+  const forgedTripsRes = await app.inject({
+    method: 'PUT',
+    url: '/api/driver/trips',
+    headers: { authorization: 'Bearer drv-someone-fake' },
+    payload: { trips: [] },
+  });
+  assert.equal(forgedTripsRes.statusCode, 401);
+
+  await app.close();
 });

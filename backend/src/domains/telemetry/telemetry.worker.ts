@@ -118,12 +118,31 @@ export async function runHandoverSweep(io: SocketIOServer | null): Promise<void>
 }
 
 export function startTelemetryWorkers(io: SocketIOServer): () => void {
+  let flushInFlight = false;
+  let handoverInFlight = false;
+
   const flushTimer = setInterval(() => {
-    void flushBufferedTelemetryToPostgres();
+    if (flushInFlight) return;
+    flushInFlight = true;
+    void flushBufferedTelemetryToPostgres()
+      .catch((err) => {
+        console.error('[safarsathi:worker] Telemetry flush cycle error:', err);
+      })
+      .finally(() => {
+        flushInFlight = false;
+      });
   }, env.BATCH_FLUSH_INTERVAL_MS);
 
   const handoverTimer = setInterval(() => {
-    void runHandoverSweep(io);
+    if (handoverInFlight) return;
+    handoverInFlight = true;
+    void runHandoverSweep(io)
+      .catch((err) => {
+        console.error('[safarsathi:worker] Handover sweep error:', err);
+      })
+      .finally(() => {
+        handoverInFlight = false;
+      });
   }, 3000);
 
   return () => {

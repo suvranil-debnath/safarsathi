@@ -9,6 +9,8 @@ import { SafeAreaProvider } from 'react-native-safe-area-context';
 
 import { PassengerProvider } from '@/context/PassengerContext';
 
+export { ErrorBoundary } from 'expo-router';
+
 const queryClient = new QueryClient({
   defaultOptions: {
     queries: {

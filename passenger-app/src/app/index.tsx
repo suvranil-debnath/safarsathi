@@ -25,12 +25,14 @@ export default function PassengerSearchScreen(): React.JSX.Element {
   const [selectedType, setSelectedType] = useState<VehicleType | 'all'>('all');
   const [selectedCategory, setSelectedCategory] = useState<VehicleCategory | 'all'>('all');
 
-  const { data: vehicles = [], isLoading, isRefetching, refetch } = useVehicleSearch(
-    origin,
-    destination,
-    selectedType,
-    selectedCategory
-  );
+  const {
+    data: vehicles = [],
+    isLoading,
+    isError,
+    error,
+    isRefetching,
+    refetch,
+  } = useVehicleSearch(origin, destination, selectedType, selectedCategory);
 
   const handleSelectType = useCallback((nextType: VehicleType | 'all') => {
     setSelectedType(nextType);
@@ -126,6 +128,25 @@ export default function PassengerSearchScreen(): React.JSX.Element {
               <Text className="mt-3 text-sm font-semibold text-slate-500">
                 Finding live rides...
               </Text>
+            </View>
+          ) : isError ? (
+            <View className="bg-white rounded-3xl border border-red-200 p-7 items-center mt-2 gap-3">
+              <Bus size={28} color="#DC2626" />
+              <Text className="text-base font-extrabold text-transit-navy text-center">
+                Unable to reach server
+              </Text>
+              <Text className="text-xs text-slate-600 text-center">
+                {error instanceof Error
+                  ? error.message
+                  : 'Check your backend server connection and try again.'}
+              </Text>
+              <Pressable
+                onPress={() => void refetch()}
+                className="px-4 py-2.5 rounded-xl bg-transit-navy active:opacity-80 flex-row items-center gap-2"
+              >
+                <RefreshCw size={13} color="#FFFFFF" />
+                <Text className="text-xs font-extrabold text-white">Retry</Text>
+              </Pressable>
             </View>
           ) : (
             <View className="bg-white rounded-3xl border border-slate-200 p-8 items-center mt-2">

@@ -1,46 +1,8 @@
 import { useQuery } from '@tanstack/react-query';
 
 import { PASSENGER_CONFIG } from '@/constants/config';
-import { MOCK_ACTIVE_VEHICLES } from '@/constants/mockRoutes';
 import { usePassenger } from '@/context/PassengerContext';
 import type { ActiveVehicle, VehicleCategory, VehicleType } from '@/types/transit';
-
-function matchesFilter(
-  vehicle: ActiveVehicle,
-  origin: string,
-  destination: string,
-  vehicleType: VehicleType | 'all',
-  vehicleCategory: VehicleCategory | 'all'
-): boolean {
-  if (vehicleType !== 'all' && vehicle.vehicleType !== vehicleType) {
-    return false;
-  }
-  if (
-    vehicleCategory !== 'all' &&
-    (vehicle.vehicleCategory ?? 'private') !== vehicleCategory
-  ) {
-    return false;
-  }
-
-  const qOrigin = origin.trim().toLowerCase();
-  const qDest = destination.trim().toLowerCase();
-
-  if (!qOrigin && !qDest) return true;
-
-  const stopNames = vehicle.stops.map((s) => s.name.toLowerCase());
-  const matchesOrigin =
-    !qOrigin ||
-    vehicle.origin.toLowerCase().includes(qOrigin) ||
-    vehicle.routeCode.toLowerCase().includes(qOrigin) ||
-    stopNames.some((n) => n.includes(qOrigin));
-
-  const matchesDest =
-    !qDest ||
-    vehicle.destination.toLowerCase().includes(qDest) ||
-    stopNames.some((n) => n.includes(qDest));
-
-  return matchesOrigin && matchesDest;
-}
 
 async function fetchVehiclesBetweenStops(
   origin: string,
@@ -49,6 +11,7 @@ async function fetchVehiclesBetweenStops(
   vehicleCategory: VehicleCategory | 'all',
   deviceUuid: string | null
 ): Promise<ActiveVehicle[]> {
+  let response: Response;
   try {
     const controller = new AbortController();
     const timeoutId = setTimeout(() => controller.abort(), 8000);
@@ -59,7 +22,7 @@ async function fetchVehiclesBetweenStops(
       vehicleCategory,
     });
 
-    const response = await fetch(
+    response = await fetch(
       `${PASSENGER_CONFIG.API_BASE_URL}/api/routes/search?${params.toString()}`,
       {
         signal: controller.signal,
@@ -70,20 +33,19 @@ async function fetchVehiclesBetweenStops(
       }
     );
     clearTimeout(timeoutId);
-
-    if (response.ok) {
-      const data = (await response.json()) as { vehicles?: ActiveVehicle[] };
-      if (Array.isArray(data.vehicles)) {
-        return data.vehicles;
-      }
-    }
   } catch {
-    // Fallback to curated routes when backend is unavailable
+    throw new Error(
+      `Cannot connect to SafarSathi server (${PASSENGER_CONFIG.API_BASE_URL}).`
+    );
   }
 
-  return MOCK_ACTIVE_VEHICLES.filter((v) =>
-    matchesFilter(v, origin, destination, vehicleType, vehicleCategory)
-  );
+  if (!response.ok) {
+    const errBody = (await response.json().catch(() => ({}))) as { message?: string };
+    throw new Error(errBody.message ?? `Failed to load active rides (HTTP ${response.status}).`);
+  }
+
+  const data = (await response.json()) as { vehicles?: ActiveVehicle[] };
+  return Array.isArray(data.vehicles) ? data.vehicles : [];
 }
 
 export function useVehicleSearch(
@@ -112,5 +74,6 @@ export function useVehicleSearch(
       ),
     staleTime: 10_000,
     refetchInterval: 15_000,
+    retry: 1,
   });
 }

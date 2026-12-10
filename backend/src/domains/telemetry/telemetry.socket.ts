@@ -1,6 +1,7 @@
 import type { Server as HttpServer } from 'node:http';
 import { Server as SocketIOServer } from 'socket.io';
 
+import { verifyRawDriverToken } from '../../lib/auth.ts';
 import { prisma } from '../../lib/prisma.ts';
 import { locateProgressAlongRoute, type LatLng } from '../../shared/spatial.ts';
 import { evaluateZeroTouchTripTransition } from './telemetry.geofence.ts';
@@ -173,141 +174,170 @@ export function createTelemetrySocketServer(httpServer: HttpServer): SocketIOSer
     });
 
     socket.on('telemetry:driver-ping', async (raw: unknown) => {
-      const parsed = driverPingSchema.safeParse(raw);
-      if (!parsed.success) return;
+      try {
+        const parsed = driverPingSchema.safeParse(raw);
+        if (!parsed.success) return;
 
-      const driver = await prisma.driver.findUnique({
-        where: { id: parsed.data.driverId },
-        select: { authorizationStatus: true },
-      });
+        const tokenDriverId = verifyRawDriverToken(parsed.data.authToken);
+        if (!tokenDriverId || tokenDriverId !== parsed.data.driverId) {
+          socket.emit('driver:authorization-revoked');
+          return;
+        }
 
-      if (driver && driver.authorizationStatus === 'REVOKED') {
-        socket.emit('driver:authorization-revoked');
-        return;
+        const driver = await prisma.driver.findUnique({
+          where: { id: parsed.data.driverId },
+          select: { authorizationStatus: true },
+        });
+
+        if (!driver || driver.authorizationStatus !== 'VERIFIED') {
+          socket.emit('driver:authorization-revoked');
+          return;
+        }
+
+        await processDriverPing(io, parsed.data);
+      } catch (err) {
+        console.error('[safarsathi:socket] Driver ping handling failed:', err);
       }
-
-      await processDriverPing(io, parsed.data);
     });
 
     socket.on(
       'telemetry:bulk-flush',
       async (raw: unknown, ack?: (res: { ok: boolean }) => void) => {
-        const parsed = bulkFlushSchema.safeParse(raw);
-        if (!parsed.success) {
-          ack?.({ ok: false });
-          return;
-        }
+        try {
+          const parsed = bulkFlushSchema.safeParse(raw);
+          if (!parsed.success) {
+            ack?.({ ok: false });
+            return;
+          }
 
-        for (const ping of parsed.data.batch) {
-          await processDriverPing(io, ping);
+          for (const ping of parsed.data.batch) {
+            const tokenDriverId = verifyRawDriverToken(ping.authToken);
+            if (!tokenDriverId || tokenDriverId !== ping.driverId) {
+              socket.emit('driver:authorization-revoked');
+              ack?.({ ok: false });
+              return;
+            }
+            await processDriverPing(io, ping);
+          }
+          ack?.({ ok: true });
+        } catch (err) {
+          console.error('[safarsathi:socket] Bulk telemetry flush failed:', err);
+          ack?.({ ok: false });
         }
-        ack?.({ ok: true });
       }
     );
 
     socket.on('telemetry:passenger-fallback', async (raw: unknown) => {
-      const parsed = passengerFallbackSchema.safeParse(raw);
-      if (!parsed.success) return;
+      try {
+        const parsed = passengerFallbackSchema.safeParse(raw);
+        if (!parsed.success) return;
 
-      const ping = parsed.data;
-      await prisma.passenger.upsert({
-        where: { uuid: ping.deviceUuid },
-        create: { uuid: ping.deviceUuid },
-        update: { lastSeenAt: new Date() },
-      });
-
-      const tripId = await resolveTripIdForVehicle(ping.vehicleId);
-      if (!tripId) return;
-
-      const { passengerContributors } = await recordPassengerFallbackInRedis(tripId, ping);
-      const cached = await getCachedTripState(tripId);
-      if (!cached) return;
-
-      // Only if this passenger is the currently promoted fallback emitter, advance route progress
-      if (
-        cached.activeEmitterSource === 'passenger_handover' &&
-        cached.promotedPassengerUuid === ping.deviceUuid
-      ) {
-        const trip = await prisma.trip.findUnique({
-          where: { id: tripId },
-          include: { route: true },
-        });
-        const polyline = Array.isArray(trip?.route.polylineCoords)
-          ? (trip.route.polylineCoords as unknown as LatLng[])
-          : [];
-        const snapped = await locateProgressAlongRoute(
-          prisma,
-          { lat: ping.latitude, lng: ping.longitude },
-          polyline
-        );
-
-        const nextState: CachedTripState = {
-          ...cached,
-          lastLat: ping.latitude,
-          lastLng: ping.longitude,
-          snappedLat: snapped.snappedPoint.lat,
-          snappedLng: snapped.snappedPoint.lng,
-          progressPercentage: snapped.progressPercentage,
-          currentSpeedKmh: Math.round(ping.speedKmh),
-          etaMinutes: Math.max(
-            1,
-            Math.round(((100 - snapped.progressPercentage) / 100) * 45)
-          ),
-          lastPingAt: Date.now(),
-          passengerContributors,
-        };
-
-        await setCachedTripState(nextState);
-        await appendTelemetryToBatchBuffer({
-          tripId,
-          emitterType: 'PASSENGER_HANDOVER',
-          emitterId: ping.deviceUuid,
-          latitude: ping.latitude,
-          longitude: ping.longitude,
-          speedKmh: ping.speedKmh,
-          heading: ping.heading,
-          snappedProgress: nextState.progressPercentage,
-          recordedAt: new Date(ping.timestamp).toISOString(),
+        const ping = parsed.data;
+        await prisma.passenger.upsert({
+          where: { uuid: ping.deviceUuid },
+          create: { uuid: ping.deviceUuid },
+          update: { lastSeenAt: new Date() },
         });
 
-        const payload = {
-          vehicleId: nextState.vehicleId,
-          progressPercentage: nextState.progressPercentage,
-          currentSpeedKmh: nextState.currentSpeedKmh,
-          etaMinutes: nextState.etaMinutes,
-          signalPhase: 'handover' as const,
-          lastPingSecondsAgo: 1,
-          activeEmitterSource: 'passenger_handover' as const,
-          passengerContributors,
-        };
-        io.to(`vehicle:${nextState.vehicleId}`).emit('vehicle:progress', payload);
-        io.to(`vehicle:${tripId}`).emit('vehicle:progress', {
-          ...payload,
-          vehicleId: tripId,
-        });
+        const tripId = await resolveTripIdForVehicle(ping.vehicleId);
+        if (!tripId) return;
+
+        const { passengerContributors } = await recordPassengerFallbackInRedis(tripId, ping);
+        const cached = await getCachedTripState(tripId);
+        if (!cached) return;
+
+        // Only if this passenger is the currently promoted fallback emitter, advance route progress
+        if (
+          cached.activeEmitterSource === 'passenger_handover' &&
+          cached.promotedPassengerUuid === ping.deviceUuid
+        ) {
+          const trip = await prisma.trip.findUnique({
+            where: { id: tripId },
+            include: { route: true },
+          });
+          const polyline = Array.isArray(trip?.route.polylineCoords)
+            ? (trip.route.polylineCoords as unknown as LatLng[])
+            : [];
+          const snapped = await locateProgressAlongRoute(
+            prisma,
+            { lat: ping.latitude, lng: ping.longitude },
+            polyline
+          );
+
+          const nextState: CachedTripState = {
+            ...cached,
+            lastLat: ping.latitude,
+            lastLng: ping.longitude,
+            snappedLat: snapped.snappedPoint.lat,
+            snappedLng: snapped.snappedPoint.lng,
+            progressPercentage: snapped.progressPercentage,
+            currentSpeedKmh: Math.round(ping.speedKmh),
+            etaMinutes: Math.max(
+              1,
+              Math.round(((100 - snapped.progressPercentage) / 100) * 45)
+            ),
+            lastPingAt: Date.now(),
+            passengerContributors,
+          };
+
+          await setCachedTripState(nextState);
+          await appendTelemetryToBatchBuffer({
+            tripId,
+            emitterType: 'PASSENGER_HANDOVER',
+            emitterId: ping.deviceUuid,
+            latitude: ping.latitude,
+            longitude: ping.longitude,
+            speedKmh: ping.speedKmh,
+            heading: ping.heading,
+            snappedProgress: nextState.progressPercentage,
+            recordedAt: new Date(ping.timestamp).toISOString(),
+          });
+
+          const payload = {
+            vehicleId: nextState.vehicleId,
+            progressPercentage: nextState.progressPercentage,
+            currentSpeedKmh: nextState.currentSpeedKmh,
+            etaMinutes: nextState.etaMinutes,
+            signalPhase: 'handover' as const,
+            lastPingSecondsAgo: 1,
+            activeEmitterSource: 'passenger_handover' as const,
+            passengerContributors,
+          };
+          io.to(`vehicle:${nextState.vehicleId}`).emit('vehicle:progress', payload);
+          io.to(`vehicle:${tripId}`).emit('vehicle:progress', {
+            ...payload,
+            vehicleId: tripId,
+          });
+        }
+      } catch (err) {
+        console.error('[safarsathi:socket] Passenger fallback handling failed:', err);
       }
     });
 
     socket.on('vehicle:flag-ghost', async (raw: unknown) => {
-      const parsed = ghostFlagSchema.safeParse(raw);
-      if (!parsed.success) return;
+      try {
+        const parsed = ghostFlagSchema.safeParse(raw);
+        if (!parsed.success) return;
 
-      const tripId = await resolveTripIdForVehicle(parsed.data.vehicleId);
-      if (!tripId) return;
+        const tripId = await resolveTripIdForVehicle(parsed.data.vehicleId);
+        if (!tripId) return;
 
-      const passenger = await prisma.passenger.upsert({
-        where: { uuid: parsed.data.deviceUuid },
-        create: { uuid: parsed.data.deviceUuid },
-        update: { lastSeenAt: new Date() },
-      });
+        const passenger = await prisma.passenger.upsert({
+          where: { uuid: parsed.data.deviceUuid },
+          create: { uuid: parsed.data.deviceUuid },
+          update: { lastSeenAt: new Date() },
+        });
 
-      await prisma.ghostReport.create({
-        data: {
-          tripId,
-          passengerId: passenger.id,
-          reason: parsed.data.reason ?? 'Passenger flagged ghost or mismatched route.',
-        },
-      });
+        await prisma.ghostReport.create({
+          data: {
+            tripId,
+            passengerId: passenger.id,
+            reason: parsed.data.reason ?? 'Passenger flagged ghost or mismatched route.',
+          },
+        });
+      } catch (err) {
+        console.error('[safarsathi:socket] Ghost report handling failed:', err);
+      }
     });
   });
 
