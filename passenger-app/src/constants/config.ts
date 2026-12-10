@@ -34,11 +34,11 @@ function resolveBackendUrl(rawUrl: string | undefined, fallback: string): string
 export const PASSENGER_CONFIG = {
   API_BASE_URL: resolveBackendUrl(
     process.env.EXPO_PUBLIC_API_URL,
-    'https://api.safarsathi.example.com'
+    'https://safarsathi-snowy.vercel.app'
   ),
   SOCKET_URL: resolveBackendUrl(
     process.env.EXPO_PUBLIC_SOCKET_URL,
-    'https://ws.safarsathi.example.com'
+    'https://safarsathi-snowy.vercel.app'
   ),
   TELEMETRY_INTERVAL_MS: 3000,
   LIVE_PHASE_MAX_SEC: 15,

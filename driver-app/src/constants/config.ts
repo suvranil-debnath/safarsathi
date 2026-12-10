@@ -34,11 +34,11 @@ function resolveBackendUrl(rawUrl: string | undefined, fallback: string): string
 export const DRIVER_CONFIG = {
   API_BASE_URL: resolveBackendUrl(
     process.env.EXPO_PUBLIC_API_URL,
-    'https://api.safarsathi.example.com'
+    'https://safarsathi-snowy.vercel.app'
   ),
   SOCKET_URL: resolveBackendUrl(
     process.env.EXPO_PUBLIC_SOCKET_URL,
-    'https://ws.safarsathi.example.com'
+    'https://safarsathi-snowy.vercel.app'
   ),
 
   /** Background GPS emission cadence (3 seconds) */

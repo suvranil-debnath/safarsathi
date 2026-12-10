@@ -67,7 +67,8 @@ export function useVehicleLiveProgress(vehicleId: string) {
   const query = useQuery({
     queryKey: ['passenger-vehicle-detail', vehicleId],
     queryFn: () => fetchVehicleDetails(vehicleId, deviceUuid),
-    staleTime: 30_000,
+    staleTime: 10_000,
+    refetchInterval: 10_000,
     retry: 1,
   });
 

@@ -43,8 +43,8 @@ export function ensureAuthorizedDriverSocket(
     transports: ['websocket', 'polling'],
     reconnection: true,
     reconnectionAttempts: Infinity,
-    reconnectionDelay: 1500,
-    reconnectionDelayMax: 10000,
+    reconnectionDelay: 2500,
+    reconnectionDelayMax: 30000,
     auth: {
       token: session.authToken,
       driverId: session.driverId,
