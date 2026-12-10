@@ -3,7 +3,13 @@ import { z } from 'zod';
 
 import { apiRateLimiter, checkRateLimit } from '../../../lib/redis.ts';
 import { generateAnywhereStopsLive } from './anywhereStop.service.ts';
+import { searchExistingRoutes } from './routeCatalog.service.ts';
 import { getActiveVehicleById, searchActiveVehicles } from './routes.service.ts';
+
+const catalogQuerySchema = z.object({
+  q: z.string().optional(),
+  limit: z.coerce.number().int().min(1).max(100).default(30),
+});
 
 const searchQuerySchema = z.object({
   origin: z.string().optional(),
@@ -11,6 +17,7 @@ const searchQuerySchema = z.object({
   vehicleType: z
     .enum(['all', 'bus', 'minibus', 'auto', 'magic_van', 'ferry'])
     .default('all'),
+  vehicleCategory: z.enum(['all', 'private', 'govt']).default('all'),
 });
 
 const anywhereStopBodySchema = z.object({
@@ -26,6 +33,24 @@ const anywhereStopBodySchema = z.object({
 });
 
 export async function registerRouteDomainRoutes(app: FastifyInstance): Promise<void> {
+  app.get('/api/routes/catalog', async (request, reply) => {
+    const rate = await checkRateLimit(apiRateLimiter, request.ip);
+    if (!rate.success) {
+      return reply.code(429).send({ message: 'Rate limit exceeded.' });
+    }
+
+    const parsed = catalogQuerySchema.safeParse(request.query);
+    if (!parsed.success) {
+      return reply.code(400).send({ message: 'Invalid route catalog query.' });
+    }
+
+    const result = await searchExistingRoutes({
+      query: parsed.data.q,
+      limit: parsed.data.limit,
+    });
+    return reply.code(200).send(result);
+  });
+
   app.get('/api/routes/search', async (request, reply) => {
     const rate = await checkRateLimit(apiRateLimiter, request.ip);
     if (!rate.success) {

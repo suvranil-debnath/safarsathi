@@ -94,7 +94,10 @@ export default function VehicleTimelineScreen(): React.JSX.Element {
             <Text className="text-sm font-extrabold text-transit-navy">
               {vehicle.routeCode}
             </Text>
-            <VehicleTypeBadge type={vehicle.vehicleType} />
+            <VehicleTypeBadge
+              type={vehicle.vehicleType}
+              category={vehicle.vehicleCategory}
+            />
           </View>
           <Text className="text-[11px] font-semibold text-slate-500 mt-0.5">
             {vehicle.vehicleNumber}

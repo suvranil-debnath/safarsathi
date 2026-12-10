@@ -2,11 +2,12 @@ import { Bus, CarFront, Ship, Truck } from 'lucide-react-native';
 import React, { memo } from 'react';
 import { Text, View } from 'react-native';
 
-import { VEHICLE_TYPE_LABELS } from '@/constants/config';
-import type { VehicleType } from '@/types/transit';
+import { VEHICLE_CATEGORY_LABELS, VEHICLE_TYPE_LABELS } from '@/constants/config';
+import type { VehicleCategory, VehicleType } from '@/types/transit';
 
 interface VehicleTypeBadgeProps {
   type: VehicleType;
+  category?: VehicleCategory;
 }
 
 const TYPE_THEMES: Record<
@@ -72,17 +73,21 @@ export function VehicleTypeIcon({
 
 export const VehicleTypeBadge = memo(function VehicleTypeBadge({
   type,
+  category,
 }: VehicleTypeBadgeProps) {
   const theme = TYPE_THEMES[type];
+  const isBusClass = type === 'bus' || type === 'minibus';
+  const label =
+    isBusClass && category
+      ? `${VEHICLE_CATEGORY_LABELS[category]} ${VEHICLE_TYPE_LABELS[type]}`
+      : VEHICLE_TYPE_LABELS[type];
 
   return (
     <View
       className={`flex-row items-center gap-1.5 rounded-full px-2.5 py-1 border ${theme.bg} ${theme.border}`}
     >
       <VehicleTypeIcon type={type} size={14} color={theme.iconColor} />
-      <Text className={`text-xs font-bold ${theme.text}`}>
-        {VEHICLE_TYPE_LABELS[type]}
-      </Text>
+      <Text className={`text-xs font-bold ${theme.text}`}>{label}</Text>
     </View>
   );
 });

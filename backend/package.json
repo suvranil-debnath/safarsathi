@@ -13,7 +13,11 @@
     "typecheck": "tsc --noEmit",
     "test": "node --test tests/*.test.ts",
     "prisma:generate": "prisma generate",
-    "prisma:push": "prisma db push"
+    "prisma:push": "prisma db push",
+    "db:seed": "node prisma/seed.ts"
+  },
+  "prisma": {
+    "seed": "node prisma/seed.ts"
   },
   "dependencies": {
     "@fastify/cors": "^11.4.3",

@@ -5,6 +5,8 @@ export type VehicleType =
   | 'magic_van'
   | 'ferry';
 
+export type VehicleCategory = 'private' | 'govt';
+
 export type SignalPhase = 'live' | 'dead_reckoning' | 'handover' | 'offline';
 
 export interface StopNode {
@@ -23,6 +25,7 @@ export interface ActiveVehicle {
   routeCode: string;
   vehicleNumber: string;
   vehicleType: VehicleType;
+  vehicleCategory?: VehicleCategory;
   passengerCapacity?: number;
   departureTime?: string;
   arrivalTime?: string;

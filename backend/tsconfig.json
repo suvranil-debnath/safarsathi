@@ -13,6 +13,6 @@
     "rewriteRelativeImportExtensions": true,
     "erasableSyntaxOnly": true
   },
-  "include": ["src/**/*.ts", "lib/**/*.ts", "tests/**/*.ts"],
+  "include": ["src/**/*.ts", "lib/**/*.ts", "prisma/**/*.ts", "tests/**/*.ts"],
   "exclude": ["node_modules", "dist"]
 }

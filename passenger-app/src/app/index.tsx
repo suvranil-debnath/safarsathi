@@ -16,19 +16,28 @@ import { RouteSearchCard } from '@/components/passenger/RouteSearchCard';
 import { VehicleResultCard } from '@/components/passenger/VehicleResultCard';
 import { usePassenger } from '@/context/PassengerContext';
 import { useVehicleSearch } from '@/hooks/useVehicleSearch';
-import type { ActiveVehicle, VehicleType } from '@/types/transit';
+import type { ActiveVehicle, VehicleCategory, VehicleType } from '@/types/transit';
 
 export default function PassengerSearchScreen(): React.JSX.Element {
   const { fallbackVehicleId } = usePassenger();
   const [origin, setOrigin] = useState('');
   const [destination, setDestination] = useState('');
   const [selectedType, setSelectedType] = useState<VehicleType | 'all'>('all');
+  const [selectedCategory, setSelectedCategory] = useState<VehicleCategory | 'all'>('all');
 
   const { data: vehicles = [], isLoading, isRefetching, refetch } = useVehicleSearch(
     origin,
     destination,
-    selectedType
+    selectedType,
+    selectedCategory
   );
+
+  const handleSelectType = useCallback((nextType: VehicleType | 'all') => {
+    setSelectedType(nextType);
+    if (nextType !== 'bus' && nextType !== 'minibus') {
+      setSelectedCategory('all');
+    }
+  }, []);
 
   const handleSwap = useCallback(() => {
     setOrigin(destination);
@@ -44,6 +53,7 @@ export default function PassengerSearchScreen(): React.JSX.Element {
     setOrigin('');
     setDestination('');
     setSelectedType('all');
+    setSelectedCategory('all');
   }, []);
 
   const handleOpenVehicle = useCallback((vehicleId: string) => {
@@ -82,9 +92,11 @@ export default function PassengerSearchScreen(): React.JSX.Element {
               origin={origin}
               destination={destination}
               selectedType={selectedType}
+              selectedCategory={selectedCategory}
               onChangeOrigin={setOrigin}
               onChangeDestination={setDestination}
-              onSelectType={setSelectedType}
+              onSelectType={handleSelectType}
+              onSelectCategory={setSelectedCategory}
               onSwap={handleSwap}
               onSelectCorridor={handleSelectCorridor}
               onClear={handleClear}

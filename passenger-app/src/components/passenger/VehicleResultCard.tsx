@@ -8,7 +8,7 @@ import React, { memo } from 'react';
 import { Pressable, Text, View } from 'react-native';
 
 import { VehicleTypeIcon } from '@/components/common/VehicleTypeBadge';
-import { VEHICLE_TYPE_LABELS } from '@/constants/config';
+import { VEHICLE_CATEGORY_LABELS, VEHICLE_TYPE_LABELS } from '@/constants/config';
 import type { ActiveVehicle, SignalPhase } from '@/types/transit';
 import { formatTime12h, isValidTime24h } from '@/utils/time';
 
@@ -63,6 +63,13 @@ export const VehicleResultCard = memo(function VehicleResultCard({
     typeof vehicle.passengerCapacity === 'number' && vehicle.passengerCapacity > 0
       ? `${vehicle.passengerCapacity} seats`
       : null;
+  const isBusClass =
+    vehicle.vehicleType === 'bus' || vehicle.vehicleType === 'minibus';
+  const vehicleClassLabel = isBusClass
+    ? `${VEHICLE_CATEGORY_LABELS[vehicle.vehicleCategory ?? 'private']} ${
+        VEHICLE_TYPE_LABELS[vehicle.vehicleType]
+      }`
+    : VEHICLE_TYPE_LABELS[vehicle.vehicleType];
 
   return (
     <Pressable
@@ -87,7 +94,7 @@ export const VehicleResultCard = memo(function VehicleResultCard({
               {vehicle.origin} → {vehicle.destination}
             </Text>
             <Text className="text-[11px] font-semibold text-slate-500 mt-0.5" numberOfLines={1}>
-              {VEHICLE_TYPE_LABELS[vehicle.vehicleType]}
+              {vehicleClassLabel}
               {seatsLabel ? ` · ${seatsLabel}` : ''}
               {hasSchedule
                 ? ` · ${formatTime12h(vehicle.departureTime!)} → ${formatTime12h(vehicle.arrivalTime!)}`

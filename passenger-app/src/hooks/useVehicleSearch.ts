@@ -3,15 +3,22 @@ import { useQuery } from '@tanstack/react-query';
 import { PASSENGER_CONFIG } from '@/constants/config';
 import { MOCK_ACTIVE_VEHICLES } from '@/constants/mockRoutes';
 import { usePassenger } from '@/context/PassengerContext';
-import type { ActiveVehicle, VehicleType } from '@/types/transit';
+import type { ActiveVehicle, VehicleCategory, VehicleType } from '@/types/transit';
 
 function matchesFilter(
   vehicle: ActiveVehicle,
   origin: string,
   destination: string,
-  vehicleType: VehicleType | 'all'
+  vehicleType: VehicleType | 'all',
+  vehicleCategory: VehicleCategory | 'all'
 ): boolean {
   if (vehicleType !== 'all' && vehicle.vehicleType !== vehicleType) {
+    return false;
+  }
+  if (
+    vehicleCategory !== 'all' &&
+    (vehicle.vehicleCategory ?? 'private') !== vehicleCategory
+  ) {
     return false;
   }
 
@@ -39,12 +46,18 @@ async function fetchVehiclesBetweenStops(
   origin: string,
   destination: string,
   vehicleType: VehicleType | 'all',
+  vehicleCategory: VehicleCategory | 'all',
   deviceUuid: string | null
 ): Promise<ActiveVehicle[]> {
   try {
     const controller = new AbortController();
     const timeoutId = setTimeout(() => controller.abort(), 8000);
-    const params = new URLSearchParams({ origin, destination, vehicleType });
+    const params = new URLSearchParams({
+      origin,
+      destination,
+      vehicleType,
+      vehicleCategory,
+    });
 
     const response = await fetch(
       `${PASSENGER_CONFIG.API_BASE_URL}/api/routes/search?${params.toString()}`,
@@ -69,14 +82,15 @@ async function fetchVehiclesBetweenStops(
   }
 
   return MOCK_ACTIVE_VEHICLES.filter((v) =>
-    matchesFilter(v, origin, destination, vehicleType)
+    matchesFilter(v, origin, destination, vehicleType, vehicleCategory)
   );
 }
 
 export function useVehicleSearch(
   origin: string,
   destination: string,
-  vehicleType: VehicleType | 'all' = 'all'
+  vehicleType: VehicleType | 'all' = 'all',
+  vehicleCategory: VehicleCategory | 'all' = 'all'
 ) {
   const { deviceUuid } = usePassenger();
 
@@ -86,9 +100,16 @@ export function useVehicleSearch(
       origin.trim().toLowerCase(),
       destination.trim().toLowerCase(),
       vehicleType,
+      vehicleCategory,
     ],
     queryFn: () =>
-      fetchVehiclesBetweenStops(origin, destination, vehicleType, deviceUuid),
+      fetchVehiclesBetweenStops(
+        origin,
+        destination,
+        vehicleType,
+        vehicleCategory,
+        deviceUuid
+      ),
     staleTime: 10_000,
     refetchInterval: 15_000,
   });

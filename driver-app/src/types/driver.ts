@@ -5,6 +5,8 @@ export type VehicleType =
   | 'magic_van'
   | 'ferry';
 
+export type VehicleCategory = 'private' | 'govt';
+
 export type AuthorizationStatus = 'unverified' | 'verified' | 'revoked';
 
 export interface DriverTrip {
@@ -15,6 +17,22 @@ export interface DriverTrip {
   startStop: string;
   intermediateStops: string[];
   dropoffStop: string;
+  catalogKey?: string;
+  existingRouteId?: string;
+}
+
+export interface RouteCatalogOption {
+  catalogKey: string;
+  slNo: number;
+  routeNumber: string;
+  routeLabel: string;
+  origin: string;
+  destination: string;
+  intermediateStops: string[];
+  routeText: string;
+  source: 'catalog' | 'existing' | 'catalog+existing';
+  existingRouteId?: string;
+  activeVehicleCount?: number;
 }
 
 export interface DriverSession {
@@ -26,6 +44,7 @@ export interface DriverSession {
   dob: string;
   vehicleNumber: string;
   vehicleType: VehicleType;
+  vehicleCategory?: VehicleCategory;
   passengerCapacity: number;
   /** Primary/fallback active trip summary */
   routeLabel: string;

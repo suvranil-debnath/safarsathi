@@ -1,7 +1,7 @@
 import Constants from 'expo-constants';
 import { Platform } from 'react-native';
 
-import type { VehicleType } from '@/types/transit';
+import type { VehicleCategory, VehicleType } from '@/types/transit';
 
 function resolveBackendUrl(rawUrl: string | undefined, fallback: string): string {
   const base = (rawUrl ?? fallback).trim();
@@ -46,4 +46,9 @@ export const VEHICLE_TYPE_LABELS: Record<VehicleType, string> = {
   auto: 'Shared Auto',
   magic_van: 'Magic Van',
   ferry: 'River Ferry',
+};
+
+export const VEHICLE_CATEGORY_LABELS: Record<VehicleCategory, string> = {
+  private: 'Private',
+  govt: 'Govt',
 };

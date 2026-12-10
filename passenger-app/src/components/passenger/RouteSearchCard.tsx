@@ -10,15 +10,17 @@ import { Pressable, ScrollView, Text, TextInput, View } from 'react-native';
 
 import { VehicleTypeIcon } from '@/components/common/VehicleTypeBadge';
 import { POPULAR_CORRIDORS } from '@/constants/mockRoutes';
-import type { VehicleType } from '@/types/transit';
+import type { VehicleCategory, VehicleType } from '@/types/transit';
 
 interface RouteSearchCardProps {
   origin: string;
   destination: string;
   selectedType: VehicleType | 'all';
+  selectedCategory: VehicleCategory | 'all';
   onChangeOrigin: (text: string) => void;
   onChangeDestination: (text: string) => void;
   onSelectType: (type: VehicleType | 'all') => void;
+  onSelectCategory: (category: VehicleCategory | 'all') => void;
   onSwap: () => void;
   onSelectCorridor: (origin: string, destination: string) => void;
   onClear: () => void;
@@ -51,9 +53,11 @@ export const RouteSearchCard = memo(function RouteSearchCard({
   origin,
   destination,
   selectedType,
+  selectedCategory,
   onChangeOrigin,
   onChangeDestination,
   onSelectType,
+  onSelectCategory,
   onSwap,
   onSelectCorridor,
   onClear,
@@ -61,7 +65,10 @@ export const RouteSearchCard = memo(function RouteSearchCard({
   const hasFilter =
     origin.trim().length > 0 ||
     destination.trim().length > 0 ||
-    selectedType !== 'all';
+    selectedType !== 'all' ||
+    selectedCategory !== 'all';
+  const showBusCategoryFilter =
+    selectedType === 'bus' || selectedType === 'minibus';
 
   return (
     <View className="bg-white rounded-3xl border border-slate-200 p-5 gap-3.5">
@@ -159,6 +166,42 @@ export const RouteSearchCard = memo(function RouteSearchCard({
           );
         })}
       </ScrollView>
+
+      {showBusCategoryFilter ? (
+        <View className="flex-row items-center gap-2">
+          <Text className="text-[11px] font-bold uppercase tracking-wider text-slate-400">
+            Bus Type:
+          </Text>
+          {(
+            [
+              { key: 'all', label: 'All' },
+              { key: 'private', label: 'Private' },
+              { key: 'govt', label: 'Govt' },
+            ] as const
+          ).map((cat) => {
+            const active = selectedCategory === cat.key;
+            return (
+              <Pressable
+                key={cat.key}
+                onPress={() => onSelectCategory(cat.key)}
+                className={`px-3 py-1.5 rounded-full border ${
+                  active
+                    ? 'bg-teal-700 border-teal-700'
+                    : 'bg-slate-50 border-slate-200'
+                }`}
+              >
+                <Text
+                  className={`text-xs font-bold ${
+                    active ? 'text-white' : 'text-slate-700'
+                  }`}
+                >
+                  {cat.label}
+                </Text>
+              </Pressable>
+            );
+          })}
+        </View>
+      ) : null}
 
       {/* Popular Routes */}
       <View className="pt-3 border-t border-slate-100">

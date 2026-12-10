@@ -1,16 +1,27 @@
 import Constants from 'expo-constants';
 import { Platform } from 'react-native';
 
-import type { VehicleType } from '@/types/driver';
+import type { VehicleCategory, VehicleType } from '@/types/driver';
 
 function resolveBackendUrl(rawUrl: string | undefined, fallback: string): string {
   const base = (rawUrl ?? fallback).trim();
-  if (Platform.OS === 'web') return base;
+  if (Platform.OS === 'web') {
+    if (
+      (base.includes('localhost') || base.includes('127.0.0.1')) &&
+      typeof window !== 'undefined' &&
+      window.location?.hostname &&
+      window.location.hostname !== 'localhost' &&
+      window.location.hostname !== '127.0.0.1'
+    ) {
+      return base.replace(/localhost|127\.0\.0\.1/, window.location.hostname);
+    }
+    return base;
+  }
 
   if (base.includes('localhost') || base.includes('127.0.0.1')) {
     const hostUri = Constants.expoConfig?.hostUri;
     const devHost = hostUri?.split(':')[0];
-    if (devHost) {
+    if (devHost && devHost !== 'localhost' && devHost !== '127.0.0.1') {
       return base.replace(/localhost|127\.0\.0\.1/, devHost);
     }
     if (Platform.OS === 'android') {
@@ -53,6 +64,11 @@ export const VEHICLE_TYPE_LABELS: Record<VehicleType, string> = {
   auto: 'Shared Auto',
   magic_van: 'Magic Van',
   ferry: 'River Ferry',
+};
+
+export const VEHICLE_CATEGORY_LABELS: Record<VehicleCategory, string> = {
+  private: 'Private',
+  govt: 'Govt',
 };
 
 export const VEHICLE_PASSENGER_CAPACITY: Record<

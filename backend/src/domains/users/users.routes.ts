@@ -15,8 +15,11 @@ const tripSchema = z.object({
   arrivalTime: z.string().regex(/^([01]\d|2[0-3]):[0-5]\d$/),
   routeLabel: z.string().default(''),
   startStop: z.string().min(2),
-  intermediateStops: z.array(z.string().min(2)).min(1),
+  intermediateStops: z.array(z.string().trim().min(1)).default([]),
   dropoffStop: z.string().min(2),
+  catalogKey: z.string().trim().optional(),
+  existingRouteId: z.string().trim().optional(),
+  category: z.string().trim().optional(),
 });
 
 const registerSchema = z.object({
@@ -26,6 +29,7 @@ const registerSchema = z.object({
   dob: z.string().regex(/^\d{4}-\d{2}-\d{2}$/),
   vehicleNumber: z.string().min(6),
   vehicleType: z.enum(['bus', 'minibus', 'auto', 'magic_van', 'ferry']),
+  vehicleCategory: z.enum(['private', 'govt']).default('private'),
   passengerCapacity: z.coerce.number().int().min(1).max(200),
   trips: z.array(tripSchema).min(1),
 });
@@ -42,6 +46,7 @@ const updateTripsSchema = z.object({
 const updateVehicleSchema = z.object({
   vehicleNumber: z.string().min(6),
   vehicleType: z.enum(['bus', 'minibus', 'auto', 'magic_van', 'ferry']),
+  vehicleCategory: z.enum(['private', 'govt']).default('private'),
   passengerCapacity: z.coerce.number().int().min(1).max(200),
 });
 

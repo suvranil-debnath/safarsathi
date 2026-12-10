@@ -430,6 +430,31 @@ function buildStopsFromData(params: {
     source,
   } = params;
 
+  let prevPercent = 0;
+  const intermediateNodes: Omit<GeneratedStopNode, 'sequenceOrder'>[] =
+    majorIntermediates.map((m, idx) => {
+      const snapped = snapPointToPolyline(m.coord, polylineCoords);
+      const fallbackPct = ((idx + 1) / (majorIntermediates.length + 1)) * 100;
+      const rawPct =
+        snapped.progressPercentage > 2 && snapped.progressPercentage < 98
+          ? snapped.progressPercentage
+          : fallbackPct;
+      const remaining = majorIntermediates.length - idx;
+      const maxAllowed = Math.max(1, 99 - remaining * 0.5);
+      const monotonicPct = Number(
+        Math.min(maxAllowed, Math.max(prevPercent + 0.5, rawPct)).toFixed(2),
+      );
+      prevPercent = monotonicPct;
+      return {
+        name: m.name,
+        kind: 'MAJOR' as const,
+        isMajor: true,
+        positionPercent: monotonicPct,
+        latitude: m.coord.lat,
+        longitude: m.coord.lng,
+      };
+    });
+
   const majorStops: Omit<GeneratedStopNode, 'sequenceOrder'>[] = [
     {
       name: startName.trim(),
@@ -439,23 +464,7 @@ function buildStopsFromData(params: {
       latitude: startCoord.lat,
       longitude: startCoord.lng,
     },
-    ...majorIntermediates.map((m, idx) => {
-      const snapped = snapPointToPolyline(m.coord, polylineCoords);
-      const fallbackPct = Math.round(
-        ((idx + 1) / (majorIntermediates.length + 1)) * 100
-      );
-      return {
-        name: m.name,
-        kind: 'MAJOR' as const,
-        isMajor: true,
-        positionPercent:
-          snapped.progressPercentage > 2 && snapped.progressPercentage < 98
-            ? snapped.progressPercentage
-            : fallbackPct,
-        latitude: m.coord.lat,
-        longitude: m.coord.lng,
-      };
-    }),
+    ...intermediateNodes,
     {
       name: endName.trim(),
       kind: 'MAJOR',
@@ -502,7 +511,12 @@ function buildStopsFromData(params: {
     });
   }
 
-  if (candidateSubStops.length === 0 && polylineCoords.length >= 4) {
+  if (
+    maxSubStops > 0 &&
+    majorIntermediates.length < 6 &&
+    candidateSubStops.length === 0 &&
+    polylineCoords.length >= 4
+  ) {
     const landmarkPool = ['Bazaar', 'Intersection', 'Post Office', 'Transit Gate'];
     const sliceIndices = [
       Math.floor(polylineCoords.length * 0.25),
@@ -624,29 +638,59 @@ export async function generateAnywhereStopsLive(
     }
   }
 
+  const intermediatesList = (params.intermediateStops ?? [])
+    .map((s) => s.trim())
+    .filter(Boolean);
+
   const startCoord =
     params.startCoord ?? (await geocodeStopNameLive(params.startName, 0, fetchFn));
-
-  const intermediatesList = params.intermediateStops ?? [];
-  const majorIntermediates: { name: string; coord: LatLng }[] = [];
-  for (let i = 0; i < intermediatesList.length; i++) {
-    const rawName = intermediatesList[i].trim();
-    const coord = await geocodeStopNameLive(rawName, i + 1, fetchFn);
-    majorIntermediates.push({ name: rawName, coord });
-  }
-
   const endCoord =
     params.endCoord ??
     (await geocodeStopNameLive(params.endName, intermediatesList.length + 1, fetchFn));
 
-  const waypoints: LatLng[] = [
-    startCoord,
-    ...majorIntermediates.map((m) => m.coord),
-    endCoord,
-  ];
+  const majorIntermediates: { name: string; coord: LatLng }[] = [];
+  let osrmWaypoints: LatLng[] = [startCoord, endCoord];
+  const hasDenseMajorStops = intermediatesList.length >= 6;
 
-  const { polylineCoords, isLiveRoad } = await fetchOsrmPolylineLive(waypoints, fetchFn);
-  const liveOsmPois = await fetchOverpassBusStopsLive(polylineCoords, fetchFn);
+  if (hasDenseMajorStops) {
+    // Catalog routes can carry 6-24 official intermediate stops; geocode 1 midpoint
+    // anchor and smoothly interpolate the remaining nodes so registration completes quickly.
+    const midIdx = Math.floor(intermediatesList.length / 2);
+    const midCoord = await geocodeStopNameLive(intermediatesList[midIdx], midIdx + 1, fetchFn);
+
+    for (let i = 0; i < intermediatesList.length; i++) {
+      if (i === midIdx) {
+        majorIntermediates.push({ name: intermediatesList[i], coord: midCoord });
+        continue;
+      }
+      const fromPt = i < midIdx ? startCoord : midCoord;
+      const toPt = i < midIdx ? midCoord : endCoord;
+      const span = i < midIdx ? midIdx + 1 : intermediatesList.length - midIdx;
+      const offset = i < midIdx ? i + 1 : i - midIdx;
+      const t = span > 0 ? offset / span : 0.5;
+      majorIntermediates.push({
+        name: intermediatesList[i],
+        coord: {
+          lat: Number((fromPt.lat + (toPt.lat - fromPt.lat) * t).toFixed(6)),
+          lng: Number((fromPt.lng + (toPt.lng - fromPt.lng) * t).toFixed(6)),
+        },
+      });
+    }
+
+    osrmWaypoints = [startCoord, midCoord, endCoord];
+  } else {
+    for (let i = 0; i < intermediatesList.length; i++) {
+      const rawName = intermediatesList[i];
+      const coord = await geocodeStopNameLive(rawName, i + 1, fetchFn);
+      majorIntermediates.push({ name: rawName, coord });
+    }
+    osrmWaypoints = [startCoord, ...majorIntermediates.map((m) => m.coord), endCoord];
+  }
+
+  const { polylineCoords, isLiveRoad } = await fetchOsrmPolylineLive(osrmWaypoints, fetchFn);
+  const liveOsmPois = hasDenseMajorStops
+    ? null
+    : await fetchOverpassBusStopsLive(polylineCoords, fetchFn);
 
   const usedLive = Boolean(liveOsmPois && liveOsmPois.length > 0);
   const result = buildStopsFromData({
@@ -656,9 +700,9 @@ export async function generateAnywhereStopsLive(
     endCoord,
     majorIntermediates,
     polylineCoords,
-    osmPois: liveOsmPois ?? SIMULATED_OSM_LANDMARKS,
+    osmPois: hasDenseMajorStops ? [] : (liveOsmPois ?? SIMULATED_OSM_LANDMARKS),
     maxCrossTrackMeters: isLiveRoad && usedLive ? 350 : 2200,
-    maxSubStops: params.maxSubStops ?? 6,
+    maxSubStops: hasDenseMajorStops ? 0 : (params.maxSubStops ?? 6),
     source: isLiveRoad || usedLive ? 'osm_live' : 'fallback',
   });
 

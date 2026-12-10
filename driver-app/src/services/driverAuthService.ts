@@ -7,6 +7,8 @@ import { DRIVER_CONFIG, STORAGE_KEYS } from '@/constants/config';
 import type {
   DriverSession,
   DriverTrip,
+  RouteCatalogOption,
+  VehicleCategory,
   VehicleType,
 } from '@/types/driver';
 
@@ -317,11 +319,55 @@ export interface TripFormInput {
   startStop: string;
   intermediateStops: string[];
   dropoffStop: string;
+  catalogKey?: string;
+  existingRouteId?: string;
+}
+
+export interface RouteCatalogSearchResponse {
+  routes: RouteCatalogOption[];
+  totalCatalogCount: number;
+}
+
+export async function searchExistingRoutesCatalog(
+  query: string,
+  limit = 40
+): Promise<RouteCatalogSearchResponse> {
+  const params = new URLSearchParams();
+  if (query.trim()) {
+    params.set('q', query.trim());
+  }
+  params.set('limit', String(limit));
+
+  let response: Response;
+  try {
+    const controller = new AbortController();
+    const timeoutId = setTimeout(() => controller.abort(), 10_000);
+    response = await fetch(
+      `${DRIVER_CONFIG.API_BASE_URL}/api/routes/catalog?${params.toString()}`,
+      {
+        method: 'GET',
+        signal: controller.signal,
+      }
+    );
+    clearTimeout(timeoutId);
+  } catch {
+    throw new Error(
+      `Cannot connect to server (${DRIVER_CONFIG.API_BASE_URL}) to load routes.`
+    );
+  }
+
+  if (!response.ok) {
+    const errBody = (await response.json().catch(() => ({}))) as { message?: string };
+    throw new Error(errBody.message ?? `Failed to load routes (HTTP ${response.status}).`);
+  }
+
+  return (await response.json()) as RouteCatalogSearchResponse;
 }
 
 export interface VehicleSettingsInput {
   vehicleNumber: string;
   vehicleType: VehicleType;
+  vehicleCategory?: VehicleCategory;
   passengerCapacity: number;
 }
 
@@ -332,6 +378,7 @@ export interface DriverRegistrationInput {
   dob: string;
   vehicleNumber: string;
   vehicleType: VehicleType;
+  vehicleCategory?: VehicleCategory;
   passengerCapacity: number;
   trips: TripFormInput[];
 }
@@ -614,6 +661,7 @@ export async function loginDriverWithPhone(
     ...data,
     deviceUuid,
     phoneNumber: data.phoneNumber ?? normalizedPhone,
+    vehicleCategory: data.vehicleCategory ?? 'private',
     routeLabel: activeTrip.routeLabel,
     startStop: activeTrip.startStop,
     intermediateStops: activeTrip.intermediateStops,
@@ -642,14 +690,21 @@ export async function registerDriver(
   const normalizedDl = input.dlNumber.trim().toUpperCase();
   const normalizedVehicle = input.vehicleNumber.trim().toUpperCase();
 
+  const resolvedCategory: VehicleCategory =
+    input.vehicleType === 'bus' || input.vehicleType === 'minibus'
+      ? (input.vehicleCategory ?? 'private')
+      : 'private';
+
   const trips: DriverTrip[] = input.trips.map((t, idx) => ({
     id: `trip-${Crypto.randomUUID().slice(0, 8)}-${idx + 1}`,
     departureTime: t.departureTime.trim(),
     arrivalTime: t.arrivalTime.trim(),
     routeLabel: t.routeLabel.trim() || normalizedVehicle,
     startStop: t.startStop.trim(),
-    intermediateStops: t.intermediateStops.map((s) => s.trim()).filter((s) => s.length >= 2),
+    intermediateStops: t.intermediateStops.map((s) => s.trim()).filter((s) => s.length >= 1),
     dropoffStop: t.dropoffStop.trim(),
+    catalogKey: t.catalogKey?.trim() || undefined,
+    existingRouteId: t.existingRouteId?.trim() || undefined,
   }));
 
   const primaryTrip = trips[0];
@@ -673,6 +728,7 @@ export async function registerDriver(
         dob: input.dob.trim(),
         vehicleNumber: normalizedVehicle,
         vehicleType: input.vehicleType,
+        vehicleCategory: resolvedCategory,
         passengerCapacity: input.passengerCapacity,
         trips,
         activeTripId: primaryTrip.id,
@@ -698,6 +754,7 @@ export async function registerDriver(
   const data = (await response.json()) as {
     authToken: string;
     driverId: string;
+    vehicleCategory?: VehicleCategory;
     authorizedVehicleClass?: string;
     trips?: DriverTrip[];
     activeTripId?: string;
@@ -714,6 +771,7 @@ export async function registerDriver(
     dob: input.dob.trim(),
     vehicleNumber: normalizedVehicle,
     vehicleType: input.vehicleType,
+    vehicleCategory: data.vehicleCategory ?? resolvedCategory,
     passengerCapacity: input.passengerCapacity,
     routeLabel: serverPrimary.routeLabel,
     startStop: serverPrimary.startStop,
@@ -751,8 +809,10 @@ export async function saveDriverTrip(
     startStop: input.startStop.trim(),
     intermediateStops: input.intermediateStops
       .map((s) => s.trim())
-      .filter((s) => s.length >= 2),
+      .filter((s) => s.length >= 1),
     dropoffStop: input.dropoffStop.trim(),
+    catalogKey: input.catalogKey?.trim() || undefined,
+    existingRouteId: input.existingRouteId?.trim() || undefined,
   };
 
   const exists = current.trips.some((t) => t.id === targetId);
@@ -847,10 +907,16 @@ export async function updateVehicleSettings(
     throw new Error(firstError);
   }
 
+  const resolvedCategory: VehicleCategory =
+    input.vehicleType === 'bus' || input.vehicleType === 'minibus'
+      ? (input.vehicleCategory ?? current.vehicleCategory ?? 'private')
+      : 'private';
+
   const updated: DriverSession = {
     ...current,
     vehicleNumber: input.vehicleNumber.trim().toUpperCase(),
     vehicleType: input.vehicleType,
+    vehicleCategory: resolvedCategory,
     passengerCapacity: input.passengerCapacity,
     authorizedVehicleClass: getExpectedVehicleClass(input.vehicleType),
   };
@@ -858,6 +924,7 @@ export async function updateVehicleSettings(
   await syncSessionPatchToServer(updated, '/api/driver/vehicle', {
     vehicleNumber: updated.vehicleNumber,
     vehicleType: updated.vehicleType,
+    vehicleCategory: updated.vehicleCategory,
     passengerCapacity: updated.passengerCapacity,
   });
 

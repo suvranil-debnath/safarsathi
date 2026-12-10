@@ -35,6 +35,9 @@ export interface TripInput {
   startStop: string;
   intermediateStops: string[];
   dropoffStop: string;
+  catalogKey?: string;
+  existingRouteId?: string;
+  category?: string;
 }
 
 export async function registerDriverAccount(input: {
@@ -45,6 +48,7 @@ export async function registerDriverAccount(input: {
   dob: string;
   vehicleNumber: string;
   vehicleType: VehicleType;
+  vehicleCategory?: 'private' | 'govt';
   passengerCapacity: number;
   trips: TripInput[];
 }) {
@@ -77,6 +81,7 @@ export async function registerDriverAccount(input: {
     data: {
       vehicleNumber: cleanVehicleNumber,
       vehicleType: input.vehicleType,
+      vehicleCategory: input.vehicleCategory ?? 'private',
       passengerCapacity: input.passengerCapacity,
       driverId: driver.id,
     },
@@ -95,6 +100,9 @@ export async function registerDriverAccount(input: {
       departureTime: t.departureTime,
       arrivalTime: t.arrivalTime,
       status: i === 0 ? 'ACTIVE' : 'SCHEDULED',
+      catalogKey: t.catalogKey,
+      existingRouteId: t.existingRouteId,
+      category: t.category,
     });
 
     createdTrips.push({
@@ -105,6 +113,9 @@ export async function registerDriverAccount(input: {
       startStop: route.startName,
       intermediateStops: route.stops.filter((s) => s.isMajor).slice(1, -1).map((s) => s.name),
       dropoffStop: route.endName,
+      catalogKey: route.catalogKey ?? undefined,
+      existingRouteId: route.id,
+      category: route.category ?? undefined,
     });
   }
 
@@ -122,6 +133,7 @@ export async function registerDriverAccount(input: {
     dob: input.dob.trim(),
     vehicleNumber: vehicle.vehicleNumber,
     vehicleType: vehicle.vehicleType,
+    vehicleCategory: vehicle.vehicleCategory,
     passengerCapacity: vehicle.passengerCapacity,
     routeLabel: primary?.routeLabel ?? '',
     startStop: primary?.startStop ?? '',
@@ -177,6 +189,9 @@ export async function loginDriverAccount(input: {
       .slice(1, -1)
       .map((s) => s.name),
     dropoffStop: t.route.endName,
+    catalogKey: t.route.catalogKey ?? undefined,
+    existingRouteId: t.route.id,
+    category: t.route.category ?? undefined,
   }));
 
   const primary = trips[0];
@@ -193,6 +208,7 @@ export async function loginDriverAccount(input: {
     dob: driver.kyc?.dob ?? '',
     vehicleNumber: vehicle?.vehicleNumber ?? '',
     vehicleType: vehicle?.vehicleType ?? 'bus',
+    vehicleCategory: vehicle?.vehicleCategory ?? 'private',
     passengerCapacity: vehicle?.passengerCapacity ?? 45,
     routeLabel: primary?.routeLabel ?? '',
     startStop: primary?.startStop ?? '',
@@ -239,6 +255,9 @@ export async function upsertDriverTrips(params: {
       departureTime: t.departureTime,
       arrivalTime: t.arrivalTime,
       status: i === 0 ? 'ACTIVE' : 'SCHEDULED',
+      catalogKey: t.catalogKey,
+      existingRouteId: t.existingRouteId,
+      category: t.category,
     });
     saved.push({
       id: trip.id,
@@ -251,6 +270,9 @@ export async function upsertDriverTrips(params: {
         .slice(1, -1)
         .map((s) => s.name),
       dropoffStop: route.endName,
+      catalogKey: route.catalogKey ?? undefined,
+      existingRouteId: route.id,
+      category: route.category ?? undefined,
     });
   }
 
@@ -264,6 +286,7 @@ export async function updateDriverVehicleDetails(params: {
   driverId: string;
   vehicleNumber: string;
   vehicleType: VehicleType;
+  vehicleCategory?: 'private' | 'govt';
   passengerCapacity: number;
 }) {
   const vehicle = await prisma.vehicle.findFirst({
@@ -278,6 +301,7 @@ export async function updateDriverVehicleDetails(params: {
     data: {
       vehicleNumber: params.vehicleNumber.trim().toUpperCase(),
       vehicleType: params.vehicleType,
+      vehicleCategory: params.vehicleCategory ?? vehicle.vehicleCategory,
       passengerCapacity: params.passengerCapacity,
     },
   });

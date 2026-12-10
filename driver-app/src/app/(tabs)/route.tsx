@@ -4,6 +4,7 @@ import {
   ArrowLeft,
   ArrowRight,
   ArrowUp,
+  ArrowUpDown,
   CheckCircle2,
   Clock,
   MapPin,
@@ -28,6 +29,7 @@ import {
 } from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
 
+import { ExistingRoutePicker } from '@/components/ExistingRoutePicker';
 import { useDriver } from '@/context/DriverContext';
 import {
   formatScheduleDuration,
@@ -35,13 +37,16 @@ import {
   validateTripInput,
   type TripFormInput,
 } from '@/services/driverAuthService';
-import type { DriverTrip } from '@/types/driver';
+import type { DriverTrip, RouteCatalogOption } from '@/types/driver';
 
 export default function DriverTripsTab(): React.JSX.Element {
   const { session, saveTrip, removeTrip } = useDriver();
 
   const [isEditing, setIsEditing] = useState(false);
   const [editingTripId, setEditingTripId] = useState<string | undefined>(undefined);
+  const [routeMode, setRouteMode] = useState<'existing' | 'new'>('existing');
+  const [catalogKey, setCatalogKey] = useState<string | undefined>(undefined);
+  const [existingRouteId, setExistingRouteId] = useState<string | undefined>(undefined);
   const [departureTime, setDepartureTime] = useState('07:30');
   const [arrivalTime, setArrivalTime] = useState('08:45');
   const [routeLabel, setRouteLabel] = useState(session?.routeLabel ?? '');
@@ -58,6 +63,9 @@ export default function DriverTripsTab(): React.JSX.Element {
 
   const openEditTrip = useCallback((trip: DriverTrip) => {
     setEditingTripId(trip.id);
+    setRouteMode(trip.catalogKey || trip.existingRouteId ? 'existing' : 'new');
+    setCatalogKey(trip.catalogKey);
+    setExistingRouteId(trip.existingRouteId);
     setDepartureTime(trip.departureTime);
     setArrivalTime(trip.arrivalTime);
     setRouteLabel(trip.routeLabel);
@@ -71,22 +79,66 @@ export default function DriverTripsTab(): React.JSX.Element {
   }, []);
 
   const openNewTrip = useCallback(() => {
-    const latestTrip = sortedTrips[sortedTrips.length - 1];
     setEditingTripId(undefined);
+    setRouteMode('existing');
+    setCatalogKey(undefined);
+    setExistingRouteId(undefined);
     setDepartureTime('10:00');
     setArrivalTime('11:15');
-    setRouteLabel(latestTrip?.routeLabel ?? session?.routeLabel ?? 'Route 78');
-    // Pre-suggest reverse direction when adding a trip, while staying fully editable
-    setStartStop(latestTrip?.dropoffStop ?? '');
+    setRouteLabel('');
+    setStartStop('');
+    setIntermediateStops(['']);
+    setDropoffStop('');
+    setErrorMsg(null);
+    setIsEditing(true);
+  }, []);
+
+  const handleSelectExistingRoute = useCallback((item: RouteCatalogOption) => {
+    setCatalogKey(item.catalogKey || undefined);
+    setExistingRouteId(item.existingRouteId || undefined);
+    setRouteLabel(item.routeLabel);
+    setStartStop(item.origin);
     setIntermediateStops(
-      latestTrip?.intermediateStops.length
+      item.intermediateStops.length > 0 ? [...item.intermediateStops] : ['']
+    );
+    setDropoffStop(item.destination);
+    setErrorMsg(null);
+  }, []);
+
+  const handleClearExistingRoute = useCallback(() => {
+    setCatalogKey(undefined);
+    setExistingRouteId(undefined);
+    setRouteLabel('');
+    setStartStop('');
+    setIntermediateStops(['']);
+    setDropoffStop('');
+  }, []);
+
+  const handleApplyReturnFromLastTrip = useCallback(() => {
+    const latestTrip = sortedTrips[sortedTrips.length - 1];
+    if (!latestTrip) return;
+    setRouteMode('new');
+    setCatalogKey(undefined);
+    setExistingRouteId(undefined);
+    setRouteLabel(latestTrip.routeLabel);
+    setStartStop(latestTrip.dropoffStop);
+    setIntermediateStops(
+      latestTrip.intermediateStops.length
         ? [...latestTrip.intermediateStops].reverse()
         : ['']
     );
-    setDropoffStop(latestTrip?.startStop ?? '');
+    setDropoffStop(latestTrip.startStop);
     setErrorMsg(null);
-    setIsEditing(true);
-  }, [sortedTrips, session?.routeLabel]);
+  }, [sortedTrips]);
+
+  const handleReverseStops = useCallback(() => {
+    setStartStop(dropoffStop);
+    setDropoffStop(startStop);
+    setIntermediateStops((prev) => [...prev].reverse());
+    setCatalogKey(undefined);
+    setExistingRouteId(undefined);
+    setErrorMsg(null);
+  }, [dropoffStop, startStop]);
 
   const saveMutation = useMutation({
     mutationFn: ({
@@ -119,9 +171,23 @@ export default function DriverTripsTab(): React.JSX.Element {
       copy.splice(target, 0, moved);
       return copy;
     });
+    setCatalogKey(undefined);
+    setExistingRouteId(undefined);
   }, []);
 
   const handleSaveTrip = useCallback(() => {
+    if (
+      routeMode === 'existing' &&
+      !catalogKey &&
+      !existingRouteId &&
+      startStop.trim().length < 2
+    ) {
+      setErrorMsg(
+        'Select an existing bus route from the list or switch to New Route.'
+      );
+      return;
+    }
+
     const payload: TripFormInput = {
       departureTime,
       arrivalTime,
@@ -129,6 +195,8 @@ export default function DriverTripsTab(): React.JSX.Element {
       startStop,
       intermediateStops,
       dropoffStop,
+      catalogKey,
+      existingRouteId,
     };
 
     const validation = validateTripInput(payload);
@@ -142,6 +210,9 @@ export default function DriverTripsTab(): React.JSX.Element {
     setErrorMsg(null);
     saveMutation.mutate({ payload, targetId: editingTripId });
   }, [
+    routeMode,
+    catalogKey,
+    existingRouteId,
     departureTime,
     arrivalTime,
     routeLabel,
@@ -393,129 +464,232 @@ export default function DriverTripsTab(): React.JSX.Element {
             </View>
           </View>
 
-          {/* Start, Intermediate & End Stops Card */}
+          {/* Route Selection + Start, Intermediate & End Stops Card */}
           <View className="bg-oled-surface border border-oled-border rounded-3xl p-5 gap-4">
-            <View>
-              <Text className="text-xs font-bold uppercase text-slate-300 mb-2">
-                Start Stop
+            <View className="flex-row items-center justify-between gap-2">
+              <Text className="text-xs font-extrabold uppercase tracking-wider text-emerald-400">
+                Route & Stops
               </Text>
-              <View className="flex-row items-center gap-3 bg-oled-elevated border border-slate-700 rounded-2xl px-3.5 min-h-[48px]">
-                <View className="w-3 h-3 rounded-full bg-emerald-500" />
-                <TextInput
-                  value={startStop}
-                  onChangeText={setStartStop}
-                  placeholder="e.g. Howrah Station"
-                  placeholderTextColor="#64748B"
-                  className="flex-1 text-sm font-semibold text-white py-2"
-                />
-              </View>
+              {(startStop.trim().length > 0 || dropoffStop.trim().length > 0) ? (
+                <Pressable
+                  onPress={handleReverseStops}
+                  hitSlop={6}
+                  className="flex-row items-center gap-1 rounded-xl bg-oled-elevated border border-slate-700 px-2.5 py-1.5"
+                >
+                  <ArrowUpDown size={12} color="#38BDF8" />
+                  <Text className="text-[11px] font-bold text-sky-300">
+                    Reverse
+                  </Text>
+                </Pressable>
+              ) : null}
             </View>
 
-            <View>
-              <Text className="text-xs font-bold uppercase text-slate-300 mb-2">
-                Middle Stops ({intermediateStops.length})
-              </Text>
-              <View className="gap-2.5">
-                {intermediateStops.map((stop, idx) => (
-                  <View
-                    key={`edit-stop-${idx}`}
-                    className="flex-row items-center gap-2 bg-oled-elevated border border-slate-700 rounded-2xl px-3 min-h-[48px]"
-                  >
-                    <View className="w-6 h-6 rounded-full bg-slate-800 border border-slate-600 items-center justify-center">
-                      <Text className="text-[11px] font-extrabold text-sky-300">
-                        {idx + 1}
-                      </Text>
-                    </View>
-                    <TextInput
-                      value={stop}
-                      onChangeText={(val) =>
-                        setIntermediateStops((prev) =>
-                          prev.map((s, i) => (i === idx ? val : s))
-                        )
-                      }
-                      placeholder={`Intermediate stand #${idx + 1}`}
-                      placeholderTextColor="#64748B"
-                      className="flex-1 text-sm font-semibold text-white py-2"
-                    />
-                    <Pressable
-                      onPress={() => handleMoveStop(idx, -1)}
-                      disabled={idx === 0}
-                      className="w-7 h-7 rounded-lg bg-slate-800 items-center justify-center"
-                    >
-                      <ArrowUp size={13} color={idx === 0 ? '#475569' : '#E2E8F0'} />
-                    </Pressable>
-                    <Pressable
-                      onPress={() => handleMoveStop(idx, 1)}
-                      disabled={idx === intermediateStops.length - 1}
-                      className="w-7 h-7 rounded-lg bg-slate-800 items-center justify-center"
-                    >
-                      <ArrowDown
-                        size={13}
-                        color={
-                          idx === intermediateStops.length - 1
-                            ? '#475569'
-                            : '#E2E8F0'
-                        }
-                      />
-                    </Pressable>
-                    {intermediateStops.length > 1 ? (
-                      <Pressable
-                        onPress={() =>
-                          setIntermediateStops((prev) =>
-                            prev.filter((_, i) => i !== idx)
-                          )
-                        }
-                        className="w-7 h-7 rounded-lg bg-slate-800 items-center justify-center"
-                      >
-                        <X size={13} color="#F87171" />
-                      </Pressable>
-                    ) : null}
-                  </View>
-                ))}
-              </View>
-
+            <View className="flex-row bg-oled-elevated border border-slate-700 rounded-2xl p-1">
               <Pressable
-                onPress={() => setIntermediateStops((prev) => [...prev, ''])}
-                className="mt-2.5 min-h-[42px] rounded-xl border border-dashed border-slate-600 bg-oled-elevated/60 flex-row items-center justify-center gap-1.5 active:bg-slate-800"
+                onPress={() => {
+                  setRouteMode('existing');
+                  setErrorMsg(null);
+                }}
+                accessibilityRole="button"
+                className={`flex-1 py-2.5 rounded-xl items-center justify-center ${
+                  routeMode === 'existing' ? 'bg-emerald-600' : ''
+                }`}
               >
-                <Plus size={15} color="#38BDF8" strokeWidth={2.5} />
-                <Text className="text-xs font-bold text-sky-300">
-                  Add Stop
+                <Text
+                  className={`text-xs font-extrabold ${
+                    routeMode === 'existing' ? 'text-white' : 'text-slate-400'
+                  }`}
+                >
+                  Existing Route
+                </Text>
+              </Pressable>
+              <Pressable
+                onPress={() => {
+                  setRouteMode('new');
+                  setCatalogKey(undefined);
+                  setExistingRouteId(undefined);
+                  setErrorMsg(null);
+                }}
+                accessibilityRole="button"
+                className={`flex-1 py-2.5 rounded-xl items-center justify-center ${
+                  routeMode === 'new' ? 'bg-sky-600' : ''
+                }`}
+              >
+                <Text
+                  className={`text-xs font-extrabold ${
+                    routeMode === 'new' ? 'text-white' : 'text-slate-400'
+                  }`}
+                >
+                  New Route
                 </Text>
               </Pressable>
             </View>
 
-            <View>
-              <Text className="text-xs font-bold uppercase text-slate-300 mb-2">
-                End Stop
-              </Text>
-              <View className="flex-row items-center gap-3 bg-oled-elevated border border-slate-700 rounded-2xl px-3.5 min-h-[48px]">
-                <MapPin size={15} color="#F59E0B" strokeWidth={2.4} />
-                <TextInput
-                  value={dropoffStop}
-                  onChangeText={setDropoffStop}
-                  placeholder="e.g. Salt Lake Sec V"
-                  placeholderTextColor="#64748B"
-                  className="flex-1 text-sm font-semibold text-white py-2"
-                />
-              </View>
-            </View>
+            {!editingTripId && sortedTrips.length > 0 ? (
+              <Pressable
+                onPress={handleApplyReturnFromLastTrip}
+                className="flex-row items-center justify-center gap-1.5 rounded-xl border border-slate-700 bg-oled-elevated px-3 py-2"
+              >
+                <ArrowUpDown size={12} color="#34D399" />
+                <Text className="text-xs font-bold text-emerald-300">
+                  Return Trip ({sortedTrips[sortedTrips.length - 1].dropoffStop} →{' '}
+                  {sortedTrips[sortedTrips.length - 1].startStop})
+                </Text>
+              </Pressable>
+            ) : null}
 
-            <View>
-              <Text className="text-xs font-bold uppercase text-slate-300 mb-2">
-                Route Name (Optional)
-              </Text>
-              <View className="flex-row items-center gap-3 bg-oled-elevated border border-slate-700 rounded-2xl px-3.5 min-h-[48px]">
-                <Navigation size={15} color="#38BDF8" />
-                <TextInput
-                  value={routeLabel}
-                  onChangeText={setRouteLabel}
-                  placeholder="e.g. Route 78"
-                  placeholderTextColor="#64748B"
-                  className="flex-1 text-sm font-semibold text-white py-2"
-                />
+            {routeMode === 'existing' ? (
+              <ExistingRoutePicker
+                selectedCatalogKey={catalogKey}
+                selectedExistingRouteId={existingRouteId}
+                onSelectRoute={handleSelectExistingRoute}
+                onClearSelection={handleClearExistingRoute}
+              />
+            ) : null}
+
+            {(routeMode === 'new' ||
+              Boolean(startStop.trim()) ||
+              Boolean(dropoffStop.trim())) ? (
+              <View className="gap-4 pt-1 border-t border-slate-800/80">
+                <View>
+                  <Text className="text-xs font-bold uppercase text-slate-300 mb-2">
+                    Start Stop
+                  </Text>
+                  <View className="flex-row items-center gap-3 bg-oled-elevated border border-slate-700 rounded-2xl px-3.5 min-h-[48px]">
+                    <View className="w-3 h-3 rounded-full bg-emerald-500" />
+                    <TextInput
+                      value={startStop}
+                      onChangeText={(val) => {
+                        setStartStop(val);
+                        setCatalogKey(undefined);
+                        setExistingRouteId(undefined);
+                      }}
+                      placeholder="e.g. Howrah Station"
+                      placeholderTextColor="#64748B"
+                      className="flex-1 text-sm font-semibold text-white py-2"
+                    />
+                  </View>
+                </View>
+
+                <View>
+                  <Text className="text-xs font-bold uppercase text-slate-300 mb-2">
+                    Middle Stops ({intermediateStops.length})
+                  </Text>
+                  <View className="gap-2.5">
+                    {intermediateStops.map((stop, idx) => (
+                      <View
+                        key={`edit-stop-${idx}`}
+                        className="flex-row items-center gap-2 bg-oled-elevated border border-slate-700 rounded-2xl px-3 min-h-[48px]"
+                      >
+                        <View className="w-6 h-6 rounded-full bg-slate-800 border border-slate-600 items-center justify-center">
+                          <Text className="text-[11px] font-extrabold text-sky-300">
+                            {idx + 1}
+                          </Text>
+                        </View>
+                        <TextInput
+                          value={stop}
+                          onChangeText={(val) => {
+                            setIntermediateStops((prev) =>
+                              prev.map((s, i) => (i === idx ? val : s))
+                            );
+                            setCatalogKey(undefined);
+                            setExistingRouteId(undefined);
+                          }}
+                          placeholder={`Intermediate stand #${idx + 1}`}
+                          placeholderTextColor="#64748B"
+                          className="flex-1 text-sm font-semibold text-white py-2"
+                        />
+                        <Pressable
+                          onPress={() => handleMoveStop(idx, -1)}
+                          disabled={idx === 0}
+                          className="w-7 h-7 rounded-lg bg-slate-800 items-center justify-center"
+                        >
+                          <ArrowUp size={13} color={idx === 0 ? '#475569' : '#E2E8F0'} />
+                        </Pressable>
+                        <Pressable
+                          onPress={() => handleMoveStop(idx, 1)}
+                          disabled={idx === intermediateStops.length - 1}
+                          className="w-7 h-7 rounded-lg bg-slate-800 items-center justify-center"
+                        >
+                          <ArrowDown
+                            size={13}
+                            color={
+                              idx === intermediateStops.length - 1
+                                ? '#475569'
+                                : '#E2E8F0'
+                            }
+                          />
+                        </Pressable>
+                        {intermediateStops.length > 1 ? (
+                          <Pressable
+                            onPress={() => {
+                              setIntermediateStops((prev) =>
+                                prev.filter((_, i) => i !== idx)
+                              );
+                              setCatalogKey(undefined);
+                              setExistingRouteId(undefined);
+                            }}
+                            className="w-7 h-7 rounded-lg bg-slate-800 items-center justify-center"
+                          >
+                            <X size={13} color="#F87171" />
+                          </Pressable>
+                        ) : null}
+                      </View>
+                    ))}
+                  </View>
+
+                  <Pressable
+                    onPress={() => {
+                      setIntermediateStops((prev) => [...prev, '']);
+                      setCatalogKey(undefined);
+                      setExistingRouteId(undefined);
+                    }}
+                    className="mt-2.5 min-h-[42px] rounded-xl border border-dashed border-slate-600 bg-oled-elevated/60 flex-row items-center justify-center gap-1.5 active:bg-slate-800"
+                  >
+                    <Plus size={15} color="#38BDF8" strokeWidth={2.5} />
+                    <Text className="text-xs font-bold text-sky-300">
+                      Add Stop
+                    </Text>
+                  </Pressable>
+                </View>
+
+                <View>
+                  <Text className="text-xs font-bold uppercase text-slate-300 mb-2">
+                    End Stop
+                  </Text>
+                  <View className="flex-row items-center gap-3 bg-oled-elevated border border-slate-700 rounded-2xl px-3.5 min-h-[48px]">
+                    <MapPin size={15} color="#F59E0B" strokeWidth={2.4} />
+                    <TextInput
+                      value={dropoffStop}
+                      onChangeText={(val) => {
+                        setDropoffStop(val);
+                        setCatalogKey(undefined);
+                        setExistingRouteId(undefined);
+                      }}
+                      placeholder="e.g. Salt Lake Sec V"
+                      placeholderTextColor="#64748B"
+                      className="flex-1 text-sm font-semibold text-white py-2"
+                    />
+                  </View>
+                </View>
+
+                <View>
+                  <Text className="text-xs font-bold uppercase text-slate-300 mb-2">
+                    Route Name (Optional)
+                  </Text>
+                  <View className="flex-row items-center gap-3 bg-oled-elevated border border-slate-700 rounded-2xl px-3.5 min-h-[48px]">
+                    <Navigation size={15} color="#38BDF8" />
+                    <TextInput
+                      value={routeLabel}
+                      onChangeText={setRouteLabel}
+                      placeholder="e.g. 12, S-12, Howrah – Sec V"
+                      placeholderTextColor="#64748B"
+                      className="flex-1 text-sm font-semibold text-white py-2"
+                    />
+                  </View>
+                </View>
               </View>
-            </View>
+            ) : null}
           </View>
 
           <Pressable

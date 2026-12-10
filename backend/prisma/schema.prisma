@@ -21,6 +21,11 @@ enum VehicleType {
   ferry
 }
 
+enum VehicleCategory {
+  private
+  govt
+}
+
 enum StopKind {
   MAJOR
   SUB_STOP
@@ -79,13 +84,14 @@ model Passenger {
 }
 
 model Vehicle {
-  id                String      @id @default(cuid())
-  vehicleNumber     String      @unique
+  id                String          @id @default(cuid())
+  vehicleNumber     String          @unique
   vehicleType       VehicleType
+  vehicleCategory   VehicleCategory @default(private)
   passengerCapacity Int
   driverId          String
-  createdAt         DateTime    @default(now())
-  updatedAt         DateTime    @updatedAt
+  createdAt         DateTime        @default(now())
+  updatedAt         DateTime        @updatedAt
 
   driver Driver @relation(fields: [driverId], references: [id], onDelete: Cascade)
   trips  Trip[]
@@ -95,6 +101,8 @@ model Vehicle {
 
 model Route {
   id              String   @id @default(cuid())
+  catalogKey      String?  @unique
+  category        String?
   code            String
   name            String
   startName       String
@@ -112,6 +120,7 @@ model Route {
   trips Trip[]
 
   @@index([startName, endName])
+  @@index([code])
 }
 
 model Stop {

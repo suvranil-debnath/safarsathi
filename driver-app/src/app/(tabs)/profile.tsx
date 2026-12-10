@@ -27,6 +27,7 @@ import {
 import { SafeAreaView } from 'react-native-safe-area-context';
 
 import {
+  VEHICLE_CATEGORY_LABELS,
   VEHICLE_PASSENGER_CAPACITY,
   VEHICLE_TYPE_LABELS,
 } from '@/constants/config';
@@ -39,7 +40,7 @@ import {
   getLocationPermissionSummary,
   startPassiveDriverTracking,
 } from '@/services/locationTasks';
-import type { VehicleType } from '@/types/driver';
+import type { VehicleCategory, VehicleType } from '@/types/driver';
 
 const VEHICLE_TYPES: VehicleType[] = [
   'bus',
@@ -77,6 +78,9 @@ export default function DriverProfileTab(): React.JSX.Element {
   const [vehicleType, setVehicleType] = useState<VehicleType>(
     session?.vehicleType ?? 'bus'
   );
+  const [vehicleCategory, setVehicleCategory] = useState<VehicleCategory>(
+    session?.vehicleCategory ?? 'private'
+  );
   const [vehicleNumber, setVehicleNumber] = useState(session?.vehicleNumber ?? '');
   const [passengerCapacity, setPassengerCapacity] = useState(
     String(session?.passengerCapacity ?? 45)
@@ -93,6 +97,7 @@ export default function DriverProfileTab(): React.JSX.Element {
   const openEditVehicle = useCallback(() => {
     if (!session) return;
     setVehicleType(session.vehicleType);
+    setVehicleCategory(session.vehicleCategory ?? 'private');
     setVehicleNumber(session.vehicleNumber);
     setPassengerCapacity(String(session.passengerCapacity));
     setErrorMsg(null);
@@ -118,6 +123,7 @@ export default function DriverProfileTab(): React.JSX.Element {
     const payload: VehicleSettingsInput = {
       vehicleNumber,
       vehicleType,
+      vehicleCategory,
       passengerCapacity: Number(passengerCapacity),
     };
 
@@ -129,7 +135,7 @@ export default function DriverProfileTab(): React.JSX.Element {
 
     setErrorMsg(null);
     updateMutation.mutate(payload);
-  }, [session, vehicleNumber, vehicleType, passengerCapacity, updateMutation]);
+  }, [session, vehicleNumber, vehicleType, vehicleCategory, passengerCapacity, updateMutation]);
 
   const handleFixPermissions = useCallback(async () => {
     await startPassiveDriverTracking();
@@ -258,6 +264,36 @@ export default function DriverProfileTab(): React.JSX.Element {
               </View>
             </View>
 
+            {vehicleType === 'bus' || vehicleType === 'minibus' ? (
+              <View>
+                <Text className="text-xs font-bold uppercase text-slate-300 mb-1.5">
+                  Bus Category
+                </Text>
+                <View className="flex-row bg-oled-elevated border border-slate-700 rounded-2xl p-1">
+                  {(['private', 'govt'] as VehicleCategory[]).map((cat) => {
+                    const active = vehicleCategory === cat;
+                    return (
+                      <Pressable
+                        key={cat}
+                        onPress={() => setVehicleCategory(cat)}
+                        className={`flex-1 py-2.5 rounded-xl items-center justify-center ${
+                          active ? 'bg-emerald-600' : ''
+                        }`}
+                      >
+                        <Text
+                          className={`text-xs font-extrabold ${
+                            active ? 'text-white' : 'text-slate-400'
+                          }`}
+                        >
+                          {VEHICLE_CATEGORY_LABELS[cat]}
+                        </Text>
+                      </Pressable>
+                    );
+                  })}
+                </View>
+              </View>
+            ) : null}
+
             <Pressable
               onPress={handleSaveVehicle}
               disabled={updateMutation.isPending}
@@ -379,6 +415,14 @@ export default function DriverProfileTab(): React.JSX.Element {
                 {VEHICLE_TYPE_LABELS[session.vehicleType]}
               </Text>
             </View>
+            {session.vehicleType === 'bus' || session.vehicleType === 'minibus' ? (
+              <View className="flex-row justify-between">
+                <Text className="text-xs text-slate-400">Bus Category</Text>
+                <Text className="text-xs font-bold text-sky-300">
+                  {VEHICLE_CATEGORY_LABELS[session.vehicleCategory ?? 'private']}
+                </Text>
+              </View>
+            ) : null}
             <View className="flex-row justify-between">
               <Text className="text-xs text-slate-400">Number Plate</Text>
               <Text className="text-xs font-bold text-white">
