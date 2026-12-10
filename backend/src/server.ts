@@ -54,6 +54,21 @@ export async function buildSafarSathiServer() {
     return reply.code(statusCode).send({ message, statusCode });
   });
 
+  app.get('/', async (_request, reply) => {
+    return reply.code(200).send({
+      ok: true,
+      service: 'safarsathi-backend',
+      health: '/health',
+      endpoints: [
+        '/health',
+        '/api/routes/catalog',
+        '/api/routes/search',
+        '/api/driver/register',
+        '/api/driver/login',
+      ],
+    });
+  });
+
   app.get('/health', async (_request, reply) => {
     let databaseConnected = false;
     try {
@@ -86,7 +101,8 @@ export async function buildSafarSathiServer() {
 
   // High-throughput WebSocket layer isolated inside telemetry domain
   const io = createTelemetrySocketServer(app.server);
-  const stopWorkers = env.NODE_ENV === 'test' ? () => {} : startTelemetryWorkers(io);
+  const runWorkers = env.NODE_ENV !== 'test' && process.env.VERCEL !== '1';
+  const stopWorkers = runWorkers ? startTelemetryWorkers(io) : () => {};
 
   app.addHook('onClose', async () => {
     stopWorkers();

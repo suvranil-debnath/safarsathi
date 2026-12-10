@@ -12,6 +12,8 @@
     "start": "node src/server.ts",
     "typecheck": "tsc --noEmit",
     "test": "node --test tests/*.test.ts",
+    "postinstall": "prisma generate",
+    "vercel-build": "prisma generate && tsc",
     "prisma:generate": "prisma generate",
     "prisma:push": "prisma db push",
     "db:seed": "node prisma/seed.ts"

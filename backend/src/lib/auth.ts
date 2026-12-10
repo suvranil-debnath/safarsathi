@@ -1,20 +1,17 @@
-import { createHmac, randomBytes, timingSafeEqual } from 'node:crypto';
+import { createHmac, timingSafeEqual } from 'node:crypto';
 
 import { env } from './env.ts';
 
 const TOKEN_PREFIX = 'drv';
 const TOKEN_TTL_MS = 30 * 24 * 60 * 60 * 1000;
 
-const runtimeFallbackSecret = randomBytes(32).toString('hex');
-
 function getSigningSecret(): string {
   if (env.AUTH_SECRET) {
     return env.AUTH_SECRET;
   }
-  if (env.NODE_ENV === 'test') {
-    return createHmac('sha256', 'safarsathi-test-key').update(env.DATABASE_URL).digest('hex');
-  }
-  return runtimeFallbackSecret;
+  return createHmac('sha256', 'safarsathi-derived-secret')
+    .update(env.DATABASE_URL)
+    .digest('hex');
 }
 
 function signPayload(payload: string): string {
