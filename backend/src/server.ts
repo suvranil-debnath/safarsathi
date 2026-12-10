@@ -99,14 +99,17 @@ export async function buildSafarSathiServer() {
   await app.register(registerUserRoutes);
   await app.register(registerKycRoutes);
 
-  // High-throughput WebSocket layer isolated inside telemetry domain
-  const io = createTelemetrySocketServer(app.server);
-  const runWorkers = env.NODE_ENV !== 'test' && process.env.VERCEL !== '1';
-  const stopWorkers = runWorkers ? startTelemetryWorkers(io) : () => {};
+  // High-throughput WebSocket layer isolated inside telemetry domain (disabled on stateless Vercel)
+  const isServerless = process.env.VERCEL === '1';
+  const io = isServerless ? null : createTelemetrySocketServer(app.server);
+  const runWorkers = env.NODE_ENV !== 'test' && !isServerless && io !== null;
+  const stopWorkers = runWorkers && io ? startTelemetryWorkers(io) : () => {};
 
   app.addHook('onClose', async () => {
     stopWorkers();
-    await io.close();
+    if (io) {
+      await io.close();
+    }
     await prisma.$disconnect();
   });
 

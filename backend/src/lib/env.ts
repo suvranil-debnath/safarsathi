@@ -27,14 +27,35 @@ const envSchema = z.object({
 
 const parsed = envSchema.safeParse(process.env);
 
-if (!parsed.success) {
-  const details = parsed.error.issues
-    .map((issue) => `${issue.path.join('.')}: ${issue.message}`)
-    .join('; ');
-  throw new Error(`Invalid backend environment configuration: ${details}`);
+const envDetails = !parsed.success
+  ? parsed.error.issues
+      .map((issue) => `${issue.path.join('.')}: ${issue.message}`)
+      .join('; ')
+  : null;
+
+if (!parsed.success && process.env.VERCEL !== '1') {
+  throw new Error(`Invalid backend environment configuration: ${envDetails}`);
 }
 
-export const env = parsed.data;
+export const envConfigError: string | null = envDetails;
+
+export const env = parsed.success
+  ? parsed.data
+  : {
+      NODE_ENV: 'production' as const,
+      PORT: 4000,
+      HOST: '0.0.0.0',
+      LOG_LEVEL: 'info' as const,
+      DATABASE_URL: process.env.DATABASE_URL ?? '',
+      UPSTASH_REDIS_REST_URL: process.env.UPSTASH_REDIS_REST_URL,
+      UPSTASH_REDIS_REST_TOKEN: process.env.UPSTASH_REDIS_REST_TOKEN,
+      AUTH_SECRET: process.env.AUTH_SECRET,
+      CORS_ORIGINS: process.env.CORS_ORIGINS,
+      DRIVER_PING_TTL_SECONDS: 60,
+      PASSENGER_GEO_RADIUS_METERS: 50,
+      BATCH_FLUSH_INTERVAL_MS: 15000,
+    };
+
 export const hasUpstashCredentials = Boolean(
   env.UPSTASH_REDIS_REST_URL && env.UPSTASH_REDIS_REST_TOKEN
 );
